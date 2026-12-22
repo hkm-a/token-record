@@ -1,5 +1,49 @@
 # 变更记录
 
+## 1.6.9 — 2026-12-22
+
+### 修复
+
+- **折叠偏好从未保存成功**：前端保存时把字段写成 snake_case `open_at_login`，而 Rust 侧期望 `openAtLogin`，反序列化失败导致偏好写入被拒绝；前端还硬编码 `version: '1.6.5'`。现新增后端 `set_compact` 命令，只改 `compact` 字段并写回当前 `CARGO_PKG_VERSION`；`Preferences` 支持缺省字段（局部或旧格式 JSON 均可解析）。
+- **高 DPI 下窗口内容被裁剪**：`fitContent` 原先用 `LogicalSize(420, targetH)`，依赖 Tauri 窗口的 `scale_factor`。在部分会话中窗口 `scale_factor` 与 WebView 的 `devicePixelRatio` 不一致（实测 DPR 1.44 对 1.0），窗口物理尺寸不足，页面被挤成 292 CSS 宽并截断下方卡片。现改用 `PhysicalSize` 并按 `window.devicePixelRatio` 换算物理像素，保证 CSS 视口始终为 420×内容高度；DPR=1 时行为与原先一致。
+- **CSP 缺失**：`tauri.conf.json` 的 `security` 曾为空对象，现补回限制性 CSP（`default-src 'self'`，仅放行自身脚本/样式、IPC 与内联 data 图；脚本与样式允许内联以兼容现有页面）。
+- **空源卡片残留占位芯片**：`.stat-chips` 的 `display:flex` 盖过 `hidden` 属性，Pi / Grok 目录缺失时仍显示「入 0 出 0 存 0」；补 `.stat-chips[hidden]{display:none}`。
+- **价目覆盖文件未生效**：Tauri v2 重写后 Rust 定价只读内置表，README 承诺的 `~/.token-record/pricing.override.json`（或 `TOKENREC_PRICING_OVERRIDE`）被忽略。现按 JS 端 `mergeTables` 语义合并 `models` / `default`：同名模型按字段覆盖，新模型缺省字段取默认费率。
+
+### 文档
+
+- README 版本号、开发命令、架构图、托盘菜单与实际实现对齐；移除迁移后已不存在的便携包、位置记忆、托盘导出/价目/更新/自启等描述。
+- 补齐 1.6.7、1.6.8 变更记录。
+
+### 验证
+
+- `npm test` 31 项通过；`cargo test` 35 项通过（新增价目覆盖合并与偏好反序列化测试）。
+- `cargo run --bin trcli` 本机真实会话输出正常；本地 `tauri build` 产出安装包。
+
+### 发布
+
+- 版本 1.6.8 → 1.6.9。
+
+## 1.6.8 — 2026-07-30
+
+### 修复
+
+- **更新包签名产物**：`bundle.createUpdaterArtifacts` 设为 `true`，构建时同时产出 updater 签名文件（`.sig`），修复自动更新因缺少签名产物无法发布的问题。
+- 发布自动更新清单 `public/latest.json`，指向 v1.6.8 安装包与签名。
+
+## 1.6.7 — 2026-07-30
+
+### 修复
+
+- **Claude Fable 5 定价**：新增 `claude-fable-5` 标准费率与 `claude-opus-4-8` 实扣费率，价目表更新至 2026-07-30。
+- **估算标记失真**：模型是否估算改由价目表 `estimated` 字段决定（`pricing::is_estimated`），免费模型不再被一律标为估算，自定义模型的估算提示保留。
+- **跨午夜今日窗口错位**：`build_period` 改用快照已确定的 `today_key` 生成近 7 日窗口，避免跨午夜刷新时今日统计与柱图窗口错位。
+
+### 发布
+
+- 新增 GitHub Actions 发布流程（`.github/workflows/release.yml`）：推送 `v*` 标签时构建并用仓库密钥签名安装包，自动创建 Release。
+- 版本 1.6.6 → 1.6.7。
+
 ## 1.6.6 — 2026-07-30
 
 ### 修复

@@ -7,7 +7,7 @@
   const invoke = window.__TAURI__.core.invoke;
   const listen = window.__TAURI__.event.listen;
   const getCurrentWindow = window.__TAURI__.window.getCurrentWindow;
-  const LogicalSize = window.__TAURI__.window.LogicalSize;
+  const PhysicalSize = window.__TAURI__.window.PhysicalSize;
   const appWindow = getCurrentWindow();
 
   // ── 轮询（快照） ─────────────────────────────────
@@ -75,12 +75,14 @@
     refreshNow: () => { feed(); },
 
     togglePin: (pinned) => { appWindow.setAlwaysOnTop(pinned); },
-    setCompact: (compact) => { invoke('save_prefs', { prefs: { compact, version: '1.6.5', open_at_login: false } }); },
+    // 只让后端改 compact 字段，避免前端构造整份 prefs 时覆盖版本号或其它偏好
+    setCompact: (compact) => invoke('set_compact', { compact }).catch((e) => console.warn('[tr] setCompact:', e)),
 
     // 窗口高度贴合内容。约束：
-    // - 必须传 LogicalSize 实例——普通对象会被序列化成 {"undefined":…}，
-    //   Rust 端反序列化失败导致 setSize 静默无效（1.6.2 死区的根源：
-    //   窗口始终保持初始高度，内容下方的透明区域挡住鼠标点击）。
+    // - 尺寸用 PhysicalSize 直接给物理像素，并按 WebView 的 devicePixelRatio 换算：
+    //   普通对象会被序列化成 {"undefined":…} 导致静默失效；LogicalSize 依赖 Tauri 窗口
+    //   scale_factor，在部分会话里与 WebView 的 DPR 不一致（实测 DPR 1.44 vs 窗口 1.0，
+    //   内容被挤窄并裁剪），用 DPR 换算可保证 CSS 视口始终是 420×targetH。
     // - 高度未变化时零窗口操作；此前每 tick 连发 6 次窗口调用
     //   （setResizable/setMinSize/setSize/setMaxSize…）造成周期性卡顿，
     //   且展开时被上次残留的 maxSize 钳制。窗口保持 resizable:false，
@@ -95,7 +97,8 @@
       if (Math.abs(targetH - lastFitH) <= 1) return;
       lastFitH = targetH; // 先记账，避免相邻两次调用重复 resize
       try {
-        await appWindow.setSize(new LogicalSize(420, targetH));
+        const dpr = window.devicePixelRatio || 1;
+        await appWindow.setSize(new PhysicalSize(Math.round(420 * dpr), Math.round(targetH * dpr)));
         await invoke('force_window_resize');
       } catch (e) {
         lastFitH = 0; // 失败允许下次重试

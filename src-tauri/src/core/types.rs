@@ -225,7 +225,7 @@ pub struct PricingTable {
 // ── 偏好设置 ──
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
     pub compact: bool,
     pub open_at_login: bool,

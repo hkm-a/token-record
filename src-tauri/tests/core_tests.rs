@@ -538,3 +538,21 @@ fn test_history_correct_codex_records_allows_verified_decrease() {
     assert_eq!(hist["2026-07-28"].tools["codex"].total, 600);
     assert_eq!(hist["2026-07-28"].tools["codex"].cost, 6.0);
 }
+
+#[test]
+fn test_preferences_deserialize_partial_and_legacy_snake_case() {
+    use token_record_lib::core::types::Preferences;
+
+    // 只带 compact 的局部对象：其余字段取默认值（此前会因缺 openAtLogin 反序列化失败）
+    let partial: Preferences = serde_json::from_str(r#"{"compact":true}"#).unwrap();
+    assert!(partial.compact);
+    assert!(!partial.open_at_login);
+    assert!(!partial.version.is_empty());
+
+    // 旧版前端写下的 snake_case 字段不报错、不丢 version
+    let legacy: Preferences =
+        serde_json::from_str(r#"{"compact":false,"open_at_login":false,"version":"1.6.5"}"#).unwrap();
+    assert!(!legacy.compact);
+    assert!(!legacy.open_at_login);
+    assert_eq!(legacy.version, "1.6.5");
+}

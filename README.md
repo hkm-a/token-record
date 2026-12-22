@@ -19,7 +19,7 @@
 
 ---
 
-**当前版本：v1.6.6** · [Releases](https://github.com/hkm-a/token-record/releases/tag/v1.6.6)
+**当前版本：v1.6.9** · [Releases](https://github.com/hkm-a/token-record/releases/tag/v1.6.9)
 
 本地优先的桌面悬浮窗：汇总 **Claude Code**、**Codex**、**Pi**、**Grok Build** 的 token 消耗与估算费用，数值变化带动效。无需账号、不上云。
 
@@ -33,18 +33,22 @@
 
 ## 30 秒上手
 
-1. 从 [Releases](https://github.com/hkm-a/token-record/releases) 下载 `TokenRecord-*-portable.exe`
-2. 双击运行 → 右上角悬浮窗 + 托盘图标
+1. 从 [Releases](https://github.com/hkm-a/token-record/releases) 下载 `*-setup.exe` 安装包并运行
+2. 安装后启动 → 悬浮窗 + 系统托盘图标
 3. 若四源皆空：先用过对应 AI 编码工具产生本地会话后再看
 
-开发模式：
+开发模式（需要 Rust 工具链与 MSVC C++ 构建工具）：
 
 ```bash
-npm install
-npm start          # 悬浮窗
-npm run cli        # 终端汇总（含数据源状态）
-npm test           # 单元测试
-npm run pack       # 打 Windows 便携包 → dist/
+npm ci
+npm test                 # 核心逻辑单元测试（JS）
+npm run tauri dev        # 开发模式启动悬浮窗
+npm run tauri:build      # 构建 Windows 安装包 → src-tauri/target/release/bundle/nsis/
+
+cd src-tauri
+cargo test               # Rust 后端测试
+cargo run --bin trcli    # 终端汇总（含数据源状态）
+cargo run --bin trcli -- --csv export.csv
 ```
 
 ---
@@ -63,13 +67,13 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 | 分项计价 | 输入 / 输出 / 缓存写 / 缓存读；可覆盖单价 |
 | 今日 / 近 7 日 | 总览副行 + 7 日火花条；各工具卡右上角「今日」 |
 | 折叠迷你条 | 「▁」后只保留总 Tokens / 总花费两大数字 |
-| 导出 CSV | 托盘菜单或 `npm run cli -- --csv out.csv` |
-| 系统托盘 | 显示隐藏、刷新、价目、检查更新、开机自启、退出 |
+| 导出 CSV | `trcli --csv out.csv`（Rust CLI） |
+| 系统托盘 | 显示/隐藏、刷新、退出 |
 | 关窗进托盘 | ✕ = 隐藏；退出走托盘 |
-| 位置记忆 | 拖动后重启仍在原处；高度随内容收紧 |
+| 折叠偏好记忆 | 折叠/展开状态写入 `%APPDATA%/token-record/prefs.json`，重启后保持 |
 | 源状态提示 | 目录缺失 / 无会话时可见，不装傻显示全 0 |
-| 便携包 | 无需安装 Node 即可运行 |
-| 自动更新 | 启动静默检查 GitHub Release；托盘可下载 portable |
+| 安装包 | NSIS 安装包，无需系统预装 Node / Rust |
+| 自动更新 | 启动约 10 秒后静默检查 GitHub Release；有新版本时版本号闪烁，点击下载并重启 |
 
 ---
 
@@ -92,15 +96,11 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 
 | 项 | 作用 |
 |----|------|
-| 显示 / 隐藏 | 切换悬浮窗 |
-| 立即刷新 | 立刻重扫会话 |
-| 导出 CSV… | 写入「下载」并定位 |
-| 打开价目覆盖文件 | `~/.token-record/pricing.override.json` |
-| 检查更新… | 查询 GitHub 最新版；可下载 portable 到「下载」文件夹 |
-| 开机自启 | 登录后静默启动（托盘常驻） |
+| 显示 / 隐藏 | 切换悬浮窗（左键单击托盘图标等效） |
+| 刷新 | 立刻重扫会话并刷新悬浮窗 |
 | 退出 | 结束进程 |
 
-启动约 12 秒后会**静默**检查更新；有新版本才弹窗。便携版无法覆盖正在运行的文件，下载后请退出再运行新 exe。
+启动约 10 秒后会**静默**检查更新；有新版本时版本号变金色，点击后下载并由 updater 安装（passive 模式）、进程退出重启。
 
 ---
 
@@ -122,6 +122,8 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 }
 ```
 
+`models` 同名键按字段合并（未给出的字段沿用内置值），新模型未给出的字段取默认费率；`default` 按字段合并。Rust 后端与 JS 计算器使用同一套合并语义。
+
 环境变量：`TOKENREC_PRICING_OVERRIDE`。  
 无公开价的自定义模型会**估算**并在界面标注。
 
@@ -130,14 +132,14 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 ## 周期与导出
 
 ```bash
-npm run cli
-npm run cli -- --csv .cache/export.csv
+cd src-tauri
+cargo run --bin trcli
+cargo run --bin trcli -- --csv export.csv
 ```
 
 - 快照字段：`period.today` / `period.last7` / `byDay` / `sources`
-- 按日历史：`.cache/daily.json`（约 90 天）
 
-> **v1.6.5+**：历史持久化至 `%APPDATA%/token-record/history.json`，不受本地会话文件清理影响，终身累计。
+> **v1.6.5+**：按日历史持久化至 `%APPDATA%/token-record/history.json`，不受本地会话文件清理影响，终身累计。
 
 > **v1.6.6+**：首次刷新会校正当前仍可见的 Codex 会话重放计数，并在同目录保留 `history.pre-v1.6.6.json` 备份；已被源工具清理的旧日期无法可靠重算，继续保留原记录。
 
@@ -163,28 +165,29 @@ npm run cli -- --csv .cache/export.csv
 
 ```bash
 npm test
-npm run cli
+cd src-tauri && cargo test
+cd src-tauri && cargo run --bin trcli
 ```
 
-测试覆盖：采集器、聚合去重、按日 period、价目覆盖、偏好、数据源健康检查、历史持久化。
+测试覆盖：采集器、聚合去重、按日 period、价目覆盖（含用户覆盖文件合并）、偏好反序列化、数据源健康检查、历史持久化。
 
 ---
 
 ## 架构
 
 ```
-src/
-├── shared/       # 路径、JSONL、文件遍历
-├── collectors/   # claude / codex / pi / grok
-├── pricing/      # pricing.json + calculator
-├── core/         # aggregator / store / sources
-├── cli.js
-├── main/         # Electron 主进程、托盘、偏好
-└── renderer/     # 悬浮窗 UI
+src/renderer/         # 悬浮窗前端（原生 JS/CSS），tauri-bridge.js 暴露 window.api
+src/core/  src/pricing/  src/shared/  test/   # 保留的 JS 核心逻辑与单元测试
+src-tauri/
+├── src/core/         # collectors / aggregator / pricing / history / sources
+├── src/main.rs       # Tauri 命令、托盘、自动更新
+├── src/bin/cli.rs    # trcli
+├── capabilities/     # 窗口与 updater 权限
+└── tests/            # Rust 测试
 ```
 
-> **v1.6.0+** 后端已由 Rust 重写（Tauri v2），前端仍然 `src/renderer/`。
-> CLI 二进制 `trcli`（569KB）与 JS CLI 输出一致。
+> **v1.6.0+** 后端已由 Rust 重写（Tauri v2），前端仍是 `src/renderer/`。
+> CLI 二进制 `trcli` 与 GUI 共用同一条 `refresh()` 链路（采集 → 聚合 → 历史合并）。
 
 ---
 

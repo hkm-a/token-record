@@ -28,6 +28,20 @@ async fn save_prefs(prefs: Preferences) {
     let _ = tauri::async_runtime::spawn_blocking(move || config::save_prefs(&prefs)).await;
 }
 
+/// 只更新折叠偏好：读取现有 prefs 后改单字段再写回，避免前端回写旧版本号或清掉其它偏好。
+#[tauri::command]
+async fn set_compact(compact: bool) -> Preferences {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut prefs = config::load_prefs();
+        prefs.compact = compact;
+        prefs.version = env!("CARGO_PKG_VERSION").to_string();
+        config::save_prefs(&prefs);
+        prefs
+    })
+    .await
+    .unwrap_or_default()
+}
+
 #[tauri::command]
 fn get_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
@@ -197,6 +211,7 @@ fn main() {
             get_snapshot,
             get_prefs,
             save_prefs,
+            set_compact,
             get_version,
             quit_app,
             force_window_resize,
