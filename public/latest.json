@@ -1,11 +1,11 @@
 {
-  "version": "1.7.0",
-  "notes": "新增 TeleAgent 用量采集，作为第五个工具来源展示 token 与费用；按消息去重，避免重启重放重复计数。",
-  "pub_date": "2026-12-23T07:39:28Z",
+  "version": "1.8.0",
+  "notes": "新增千问办公与商汤小浣熊用量采集；悬浮窗改双列网格并压缩间距，七源完整显示。",
+  "pub_date": "2026-12-23T08:07:24Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/hkm-a/token-record/releases/download/v1.7.0/Token._1.7.0_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTZ0IvQ3l5dW4zNmNlVWRUMGJJbmZzcXdtK2RqU1ltZE5RR21lMjBSalhvUHh0N290WjB1N0UybXZiWWw2ZmZSVU50RHJVRXdpaGVSV2FxL0JJRWpmVmhNTTBxc2twbkFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDExNTYyCWZpbGU6VG9rZW7orrDlvZVfMS43LjBfeDY0LXNldHVwLmV4ZQppc1pWUERpS2RsZjM4eXpYakpqellFZjQ0K0tDN3BCUUFFWUZsZ2d4ellVb21ZbGhoRVkzaXR6ck1GQ3RSRUJaRXpMUkEvandSa0MzTVVJQWJVTmJBZz09Cg=="
+      "url": "https://github.com/hkm-a/token-record/releases/download/v1.8.0/Token._1.8.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTZ0IvQ3l5dW4zNmFvQm05ZUFIVG8yL3NrOWgwSVJ6U09GVkVieS9IRG5DTW9xdFAreDlBdWlNeFE3RFgyM1NDdktSZmVIaDRvdzVCK2pjRWxHdnZnVmZXK21XQzdid2drPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDEzMjM4CWZpbGU6VG9rZW7orrDlvZVfMS44LjBfeDY0LXNldHVwLmV4ZQpJV0p2VkhKdzhzZG0zSFZZWEhlZ1Blak1uenZESklQbVhuNW1ieGxtZXpwME5vNGJPd3dxU01NYUJuS1gyOVdET2YyK2l5Umd2dHpUaGRXL01CVjJBUT09Cg=="
     }
   }
 }
