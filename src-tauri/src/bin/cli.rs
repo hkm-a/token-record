@@ -1,4 +1,4 @@
-// CLI 校验工具：不启动 UI，直接打印五源聚合结果。
+// CLI 校验工具：不启动 UI，直接打印七源聚合结果。
 // 运行: cargo run --bin trcli
 //       cargo run --bin trcli -- --csv export.csv
 
@@ -32,6 +32,8 @@ const TOOL_LABEL: &[(&str, &str)] = &[
     ("pi", "Pi"),
     ("grok", "Grok Build"),
     ("teleagent", "TeleAgent"),
+    ("qwenwork", "千问办公"),
+    ("raccoon", "商汤小浣熊"),
 ];
 
 fn tool_label(key: &str) -> &str {
@@ -87,7 +89,7 @@ fn print_snapshot(snapshot: &Snapshot) {
     let tool_names: Vec<&String> = snapshot.tools.keys().collect();
     if tool_names.is_empty() {
         println!("  暂无任何用量数据。");
-        println!("  请先使用 Claude Code / Codex / Pi / Grok Build / TeleAgent 产生本地会话后再刷新。");
+        println!("  请先使用 Claude Code / Codex / Pi / Grok Build / TeleAgent / 千问办公 / 商汤小浣熊 产生本地会话后再刷新。");
     }
 
     for name in tool_names {

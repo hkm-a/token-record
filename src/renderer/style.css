@@ -20,7 +20,7 @@ body {
 }
 
 body {
-  padding: 12px;
+  padding: 10px;
 }
 
 .num {
@@ -93,7 +93,7 @@ body.dragging .app-version.has-update {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px 6px;
+  padding: 7px 14px 4px;
   flex-shrink: 0;
 }
 
@@ -158,7 +158,7 @@ body.dragging .app-version.has-update {
   display: flex;
   align-items: stretch;
   justify-content: space-between;
-  padding: 4px 16px 8px;
+  padding: 2px 16px 6px;
   gap: 10px;
   flex-shrink: 0;
 }
@@ -168,12 +168,12 @@ body.dragging .app-version.has-update {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .ov-num {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: 0.2px;
@@ -215,7 +215,7 @@ body.dragging .app-version.has-update {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 16px 10px;
+  padding: 0 16px 8px;
   flex-shrink: 0;
 }
 
@@ -232,7 +232,7 @@ body.dragging .app-version.has-update {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  height: 30px;
+  height: 26px;
 }
 
 .period-bar {
@@ -285,15 +285,20 @@ body.dragging .app-version.has-update {
   opacity: 0.72;
 }
 
-/* 卡片：不抢剩余高度（原先 flex:1 会在底部留白） */
+/* 卡片：不抢剩余高度；七源后改双列网格，避免纵向溢出屏幕 */
 .cards {
   flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 14px 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 14px 4px;
   overflow: visible;
   min-height: 0;
+}
+
+/* 奇数张卡片时最后一张跨两列，避免右侧留空 */
+.cards > .card:last-child:nth-child(odd) {
+  grid-column: span 2;
 }
 
 .cards::-webkit-scrollbar {
@@ -307,7 +312,7 @@ body.dragging .app-version.has-update {
 
 .card {
   position: relative;
-  padding: 10px 12px 9px;
+  padding: 7px 10px 6px;
   border-radius: 12px;
   overflow: hidden;
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
@@ -331,7 +336,7 @@ body.dragging .app-version.has-update {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .tool-dot {
@@ -352,7 +357,7 @@ body.dragging .app-version.has-update {
 }
 
 .tool-name {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #e6e9f0;
   line-height: 1.15;
@@ -370,11 +375,11 @@ body.dragging .app-version.has-update {
 .tool-today {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 650;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
-  max-width: 42%;
+  max-width: 48%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -385,7 +390,7 @@ body.dragging .app-version.has-update {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .card-main .metric {
@@ -418,7 +423,7 @@ body.dragging .app-version.has-update {
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.07);
   overflow: hidden;
-  margin-bottom: 7px;
+  margin-bottom: 5px;
 }
 
 .bar-fill {
@@ -432,7 +437,7 @@ body.dragging .app-version.has-update {
 .stat-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 
 /* display:flex 会盖过浏览器对 hidden 属性的默认 display:none；补齐后空源卡片不再显示“入 0 出 0 存 0” */
@@ -440,11 +445,15 @@ body.dragging .app-version.has-update {
   display: none;
 }
 
+.chip[hidden] {
+  display: none;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
   font-size: 10.5px;
   color: #8e95a6;

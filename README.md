@@ -19,9 +19,9 @@
 
 ---
 
-**当前版本：v1.7.0** · [Releases](https://github.com/hkm-a/token-record/releases/tag/v1.7.0)
+**当前版本：v1.8.0** · [Releases](https://github.com/hkm-a/token-record/releases/tag/v1.8.0)
 
-本地优先的桌面悬浮窗：汇总 **Claude Code**、**Codex**、**Pi**、**Grok Build**、**TeleAgent** 的 token 消耗与估算费用，数值变化带动效。无需账号、不上云。
+本地优先的桌面悬浮窗：汇总 **Claude Code**、**Codex**、**Pi**、**Grok Build**、**TeleAgent**、**千问办公**、**商汤小浣熊** 的 token 消耗与估算费用，数值变化带动效。无需账号、不上云。
 
 ![成品预览](docs/preview.png)
 
@@ -35,7 +35,7 @@
 
 1. 从 [Releases](https://github.com/hkm-a/token-record/releases) 下载 `*-setup.exe` 安装包并运行
 2. 安装后启动 → 悬浮窗 + 系统托盘图标
-3. 若五源皆空：先用过对应 AI 工具产生本地记录后再看
+3. 若七源皆空：先用过对应 AI 工具产生本地记录后再看
 
 开发模式（需要 Rust 工具链与 MSVC C++ 构建工具）：
 
@@ -63,7 +63,7 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 
 | 能力 | 说明 |
 |------|------|
-| 五源采集 | Claude / Codex / Pi / Grok Build 本地 JSONL + TeleAgent 本地日志 |
+| 七源采集 | Claude / Codex / Pi / Grok Build 本地 JSONL + TeleAgent 本地日志 + 千问办公 qwenwork.db + 商汤小浣熊会话轨迹 |
 | 分项计价 | 输入 / 输出 / 缓存写 / 缓存读；可覆盖单价 |
 | 今日 / 近 7 日 | 总览副行 + 7 日火花条；各工具卡右上角「今日」 |
 | 折叠迷你条 | 「▁」后只保留总 Tokens / 总花费两大数字 |
@@ -86,10 +86,16 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 | Pi | `~/.pi/agent/sessions/**/*.jsonl` | `message.usage` |
 | Grok Build | `~/.grok/sessions/**/updates.jsonl` | `turn_completed.usage` |
 | TeleAgent | `~/.local/share/TeleAgent/users/*/log/ais-*.log` | `[usage_enqueue]`（TeleAgent 3.3.0+） |
+| 千问办公 | `~/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db` | `message` 表 `tokens`（只读） |
+| 商汤小浣熊 | `~/.office-raccoon/agent/sessions/*/session.jsonl` | `assistant/message.usage` |
 
-可用环境变量覆盖根目录：`TOKENREC_CLAUDE_DIR` / `TOKENREC_CODEX_DIR` / `TOKENREC_PI_DIR` / `TOKENREC_GROK_DIR` / `TOKENREC_TELEAGENT_DIR`。
+可用环境变量覆盖根目录：`TOKENREC_CLAUDE_DIR` / `TOKENREC_CODEX_DIR` / `TOKENREC_PI_DIR` / `TOKENREC_GROK_DIR` / `TOKENREC_TELEAGENT_DIR` / `TOKENREC_QWENWORK_DIR`（内含 `qwenwork.db`）/ `TOKENREC_RACCOON_DIR`。
 
 TeleAgent 仅 3.3.0+ 版本在日志中记录 token 数；同一条消息在重启/重试时会重复写入日志，统计时按 `message_id` 去重并保留最早时间。
+
+千问办公以只读方式打开 `qwenwork.db`，按消息 ID 统计主对话（`deepseek-flash` / `flash` / `pro`），不读取云端账单，也不含小模型安全审查日志。商汤小浣熊的内部模型（`raccoon-*` / `sn-*`）无公开单价，费用按默认估算费率标注。
+
+桌面上的 TRAE CN、豆包工作、PhanthyWork 暂未纳入：它们把用量保存在服务端或应用私有库里，本地没有可读的 token 记录。
 
 **只读**：从不修改或上传会话文件；计算全在本地。
 
@@ -149,6 +155,8 @@ cargo run --bin trcli -- --csv export.csv
 > **v1.6.6 首次升级**：旧的 updater 私钥已不可恢复，v1.6.5 及更早版本需从 Release 手动下载安装 v1.6.6；v1.6.6 已内置新公钥，后续版本会恢复自动更新。
 
 > **v1.7.0+**：新增 TeleAgent 采集，按 `message_id` 去重；免费模型 `deepseek-v4.1-flash-1214-free` 计入 token 但费用为 0。
+
+> **v1.8.0+**：新增千问办公与商汤小浣熊采集；卡片区改为双列网格，保持悬浮窗高度不溢出。
 
 ---
 

@@ -782,3 +782,248 @@ pub fn parse_teleagent_file(path: &Path) -> Vec<TokenEvent> {
     events.sort_by_key(|e| e.timestamp);
     events
 }
+
+// ═══════════════════════════════════════════════════════
+// 千问办公（QwenWork）采集器
+// 数据来源：~/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db（只读打开）
+// message 表中 assistant 行的 data.tokens：
+//   { total, input, output, reasoning, cache: { write, read } }
+// total = input + output + reasoning + cache.read + cache.write
+// 仅统计主对话（deepseek-flash / flash / pro），小模型安全审查日志不计入。
+// ═══════════════════════════════════════════════════════
+
+pub fn qwenwork_root() -> PathBuf {
+    if let Ok(p) = std::env::var("TOKENREC_QWENWORK_DIR") {
+        if !p.trim().is_empty() {
+            return PathBuf::from(p);
+        }
+    }
+    home_dir()
+        .join(".qwenworkcn")
+        .join(".harness")
+        .join("flash-cli")
+        .join("qwenwork")
+}
+
+pub fn collect_qwenwork_events() -> Vec<TokenEvent> {
+    let db = qwenwork_root().join("qwenwork.db");
+    if !db.is_file() {
+        return Vec::new();
+    }
+    parse_qwenwork_db(&db)
+}
+
+fn json_u64(v: &serde_json::Value, key: &str) -> u64 {
+    v.get(key).and_then(|x| x.as_u64()).unwrap_or(0)
+}
+
+pub fn parse_qwenwork_db(path: &Path) -> Vec<TokenEvent> {
+    use rusqlite::{Connection, OpenFlags};
+
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = match Connection::open_with_flags(path, flags) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
+    let mut stmt = match conn.prepare(
+        "SELECT id, session_id, time_created, data FROM message \
+         WHERE data LIKE '%\"role\":\"assistant\"%'",
+    ) {
+        Ok(s) => s,
+        Err(_) => return Vec::new(),
+    };
+
+    let mut events: Vec<TokenEvent> = Vec::new();
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0).unwrap_or_default(),
+            row.get::<_, String>(1).unwrap_or_default(),
+            row.get::<_, i64>(2).unwrap_or(0),
+            row.get::<_, String>(3).unwrap_or_default(),
+        ))
+    });
+
+    if let Ok(rows) = rows {
+        for (id, session_id, time_created, data_str) in rows.flatten() {
+            let data: serde_json::Value = match serde_json::from_str(&data_str) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            if data.get("role").and_then(|v| v.as_str()) != Some("assistant") {
+                continue;
+            }
+            let tokens = match data.get("tokens") {
+                Some(t) => t,
+                None => continue,
+            };
+            let input = json_u64(tokens, "input");
+            let output = json_u64(tokens, "output") + json_u64(tokens, "reasoning");
+            let cache = tokens.get("cache");
+            let cache_write = cache.map(|c| json_u64(c, "write")).unwrap_or(0);
+            let cache_read = cache.map(|c| json_u64(c, "read")).unwrap_or(0);
+            if input == 0 && output == 0 && cache_write == 0 && cache_read == 0 {
+                continue;
+            }
+            let raw_model = data
+                .get("modelID")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("unknown");
+            // 加前缀避免 "flash" / "pro" 这类通用名与其他来源的模型名在价目表里互相命中
+            let model = format!("qwenwork-{}", raw_model);
+            let ts = data
+                .get("time")
+                .and_then(|t| t.get("created"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(time_created);
+            let cost = super::pricing::calc_cost(input, output, cache_write, cache_read, &model);
+            let estimated = super::pricing::is_estimated(&model);
+
+            events.push(TokenEvent {
+                tool: "qwenwork".to_string(),
+                model,
+                model_label: String::new(),
+                input,
+                output,
+                cache_write,
+                cache_read,
+                cost,
+                estimated,
+                day_key: local_day_key(ts),
+                dedupe_key: format!("qwenwork:{}", id),
+                session_id,
+                timestamp: ts,
+            });
+        }
+    }
+
+    events.sort_by_key(|e| e.timestamp);
+    events
+}
+
+// ═══════════════════════════════════════════════════════
+// 商汤小浣熊（RaccoonWork）采集器
+// 数据来源：~/.office-raccoon/agent/sessions/*/session.jsonl
+// request/header 的 data.header.config.model 给出当前模型；
+// assistant/message 的 data.message.usage：{ prompt_tokens, completion_tokens, total_tokens }
+// ═══════════════════════════════════════════════════════
+
+pub fn raccoon_root() -> PathBuf {
+    if let Ok(p) = std::env::var("TOKENREC_RACCOON_DIR") {
+        if !p.trim().is_empty() {
+            return PathBuf::from(p);
+        }
+    }
+    home_dir().join(".office-raccoon").join("agent").join("sessions")
+}
+
+/// 递归查找 session.jsonl 会话文件
+pub fn list_raccoon_sessions(dir: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.file_name().and_then(|s| s.to_str()) == Some("session.jsonl") {
+                    out.push(path);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if dir.exists() {
+        walk(dir, &mut out);
+    }
+    out
+}
+
+pub fn collect_raccoon_events() -> Vec<TokenEvent> {
+    let mut events: Vec<TokenEvent> = list_raccoon_sessions(&raccoon_root())
+        .iter()
+        .flat_map(|file| parse_file_cached(file, parse_raccoon_file))
+        .collect();
+    events.sort_by_key(|e| e.timestamp);
+    events
+}
+
+pub fn parse_raccoon_file(path: &Path) -> Vec<TokenEvent> {
+    let content = match std::fs::read_to_string(path) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
+    let session_id = path
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|s| s.to_str())
+        .unwrap_or("unknown")
+        .to_string();
+
+    let mut current_model = String::from("raccoon-unknown");
+    let mut events = Vec::new();
+
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let obj: serde_json::Value = match serde_json::from_str(trimmed) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        match obj.get("type").and_then(|v| v.as_str()).unwrap_or("") {
+            "request/header" => {
+                if let Some(m) = obj
+                    .get("data")
+                    .and_then(|d| d.get("header"))
+                    .and_then(|h| h.get("config"))
+                    .and_then(|c| c.get("model"))
+                    .and_then(|m| m.as_str())
+                {
+                    if !m.is_empty() {
+                        current_model = m.to_string();
+                    }
+                }
+            }
+            "assistant/message" => {
+                let usage = match obj
+                    .get("data")
+                    .and_then(|d| d.get("message"))
+                    .and_then(|m| m.get("usage"))
+                {
+                    Some(u) => u,
+                    None => continue,
+                };
+                let input = json_u64(usage, "prompt_tokens");
+                let output = json_u64(usage, "completion_tokens");
+                if input == 0 && output == 0 {
+                    continue;
+                }
+                let ts = obj.get("time").and_then(|v| v.as_i64()).unwrap_or(0);
+                let seq = obj.get("seq").and_then(|v| v.as_i64()).unwrap_or(0);
+                let model = current_model.clone();
+                let cost = super::pricing::calc_cost(input, output, 0, 0, &model);
+                let estimated = super::pricing::is_estimated(&model);
+                events.push(TokenEvent {
+                    tool: "raccoon".to_string(),
+                    model,
+                    model_label: String::new(),
+                    input,
+                    output,
+                    cache_write: 0,
+                    cache_read: 0,
+                    cost,
+                    estimated,
+                    day_key: local_day_key(ts),
+                    dedupe_key: format!("raccoon:{}:{}", session_id, seq),
+                    session_id: session_id.clone(),
+                    timestamp: ts,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    events.sort_by_key(|e| e.timestamp);
+    events
+}

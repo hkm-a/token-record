@@ -22,6 +22,8 @@ pub fn refresh() -> SnapshotOutput {
     events.extend(collectors::collect_pi_events());
     events.extend(collectors::collect_grok_events());
     events.extend(collectors::collect_teleagent_events());
+    events.extend(collectors::collect_qwenwork_events());
+    events.extend(collectors::collect_raccoon_events());
 
     let mut snapshot = aggregator::aggregate(&events);
     snapshot.sources = sources::probe_sources();

@@ -512,6 +512,91 @@ fn test_pricing_teleagent_free_model() {
     assert!(!pricing::is_estimated("deepseek-v4.1-flash-1214-free"));
 }
 
+// ── 千问办公 / 商汤小浣熊 采集 ──
+
+#[test]
+fn test_qwenwork_db_parses_message_tokens() {
+    let dir = std::env::temp_dir().join(format!("tokenrec-qwen-test-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let db = dir.join("qwenwork.db");
+    let _ = std::fs::remove_file(&db);
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT);
+             CREATE TABLE session (id TEXT PRIMARY KEY, cost REAL, tokens_input INTEGER);",
+        )
+        .unwrap();
+        let insert = "INSERT INTO message (id, session_id, time_created, data) VALUES (?1, ?2, ?3, ?4)";
+        conn.execute(insert, rusqlite::params!["msg_a", "ses_1", 1797766594984i64,
+            r#"{"role":"assistant","modelID":"deepseek-flash","cost":0.1,"time":{"created":1797766594984},"tokens":{"total":1265,"input":1000,"output":50,"reasoning":10,"cache":{"write":5,"read":200}}}"#]).unwrap();
+        conn.execute(insert, rusqlite::params!["msg_user", "ses_1", 1797766594900i64,
+            r#"{"role":"user","modelID":"deepseek-flash"}"#]).unwrap();
+        conn.execute(insert, rusqlite::params!["msg_zero", "ses_1", 1797766595000i64,
+            r#"{"role":"assistant","modelID":"deepseek-flash","tokens":{"total":0,"input":0,"output":0,"reasoning":0,"cache":{"write":0,"read":0}}}"#]).unwrap();
+    }
+
+    let events = collectors::parse_qwenwork_db(&db);
+    assert_eq!(events.len(), 1, "只保留有 token 的 assistant 消息");
+    let e = &events[0];
+    assert_eq!(e.tool, "qwenwork");
+    assert_eq!(e.model, "qwenwork-deepseek-flash");
+    assert_eq!(e.input, 1000);
+    assert_eq!(e.output, 60, "推理 token 计入输出");
+    assert_eq!(e.cache_write, 5);
+    assert_eq!(e.cache_read, 200);
+    assert_eq!(e.session_id, "ses_1");
+    assert_eq!(e.dedupe_key, "qwenwork:msg_a");
+    assert_eq!(e.timestamp, 1797766594984);
+    assert_eq!(e.cost, pricing::calc_cost(1000, 60, 5, 200, "qwenwork-deepseek-flash"));
+    assert!(!e.estimated);
+}
+
+#[test]
+fn test_qwenwork_pricing_matches_recorded_billing() {
+    assert_eq!(pricing::match_model("qwenwork-deepseek-flash"), "qwenwork-deepseek-flash");
+    let cost = pricing::calc_cost(1_000_000, 1_000_000, 0, 1_000_000, "qwenwork-deepseek-flash");
+    assert!((cost - 0.753).abs() < 1e-9, "cost={}", cost);
+    assert!(!pricing::is_estimated("qwenwork-deepseek-flash"));
+    assert!(pricing::is_free("qwenwork-flash"));
+    assert!(pricing::is_free("qwenwork-pro"));
+}
+
+#[test]
+fn test_raccoon_session_usage_parsed() {
+    let dir = std::env::temp_dir().join(format!("tokenrec-raccoon-test-{}/sess-x", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let p = dir.join("session.jsonl");
+    std::fs::write(
+        &p,
+        concat!(
+            r#"{"type":"request/header","seq":11,"time":1797857022982,"data":{"header":{"config":{"model":"raccoon-090dd3"}}}}"#,
+            "\n",
+            r#"{"type":"assistant/message","seq":16,"time":1797857030571,"data":{"message":{"role":"assistant","usage":{"prompt_tokens":15800,"completion_tokens":291,"total_tokens":16091}}}}"#,
+            "\n",
+            r#"{"type":"assistant/message","seq":17,"time":1797857031000,"data":{"message":{"role":"assistant","usage":{"prompt_tokens":19148,"completion_tokens":309,"total_tokens":19457}}}}"#,
+            "\n",
+            r#"{"type":"assistant/message","seq":18,"time":1797857032000,"data":{"message":{"role":"assistant","usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0}}}}"#,
+        ),
+    )
+    .unwrap();
+
+    let events = collectors::parse_raccoon_file(&p);
+    assert_eq!(events.len(), 2, "零用量消息应忽略");
+    let e = &events[0];
+    assert_eq!(e.tool, "raccoon");
+    assert_eq!(e.model, "raccoon-090dd3");
+    assert_eq!(e.input, 15800);
+    assert_eq!(e.output, 291);
+    assert_eq!(e.timestamp, 1797857030571);
+    assert_eq!(e.session_id, "sess-x");
+    assert_eq!(e.dedupe_key, "raccoon:sess-x:16");
+    assert!(e.estimated, "内部模型无公开单价，按默认费率估算");
+    assert_eq!(e.cost, pricing::calc_cost(15800, 291, 0, 0, "raccoon-090dd3"));
+    assert_eq!(events[1].dedupe_key, "raccoon:sess-x:17");
+    assert_eq!(events[1].input, 19148);
+}
+
 // ── 按日历史合并语义 ──
 
 fn day_tool(total: u64, cost: f64) -> token_record_lib::core::types::DayToolStat {

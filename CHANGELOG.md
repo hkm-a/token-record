@@ -1,5 +1,24 @@
 # 变更记录
 
+## 1.8.0 — 2026-12-23
+
+### 新增
+
+- **千问办公用量采集**：只读打开 `~/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db`，统计 `message` 表中 assistant 消息的 `tokens`（输入 / 输出 + 推理 / 缓存读写），按消息 ID 去重；当前主对话模型为 `deepseek-flash`、`flash`、`pro`，标为 `qwenwork-*` 避免通用名与其他来源冲突。价目表补充 `qwenwork-deepseek-flash`（按库内实扣费率反推：输入 0.15 / 输出 0.6 / 缓存读 0.003 美元每百万 token），`qwenwork-flash` 与 `qwenwork-pro` 记为免费。
+- **商汤小浣熊用量采集**：解析 `~/.office-raccoon/agent/sessions/*/session.jsonl`，读取 `assistant/message.usage` 的 `prompt_tokens` / `completion_tokens`，模型取自同会话的 `request/header`。内部模型 `raccoon-*` / `sn-*` 无公开单价，按默认费率估算并标注。
+- **悬浮窗双列网格**：同时展示 7 个来源后卡片改为两列布局，最后一张奇数卡跨两列；今日文案字号与宽度微调，避免截断。
+- 数据源探测、空态提示、`trcli` 标签同步为七源；桌面上的 TRAE CN、豆包工作、PhanthyWork 用量保存在服务端或应用私有库（IndexedDB），本地无 token 记录，暂未纳入。
+
+### 验证
+
+- `npm test` 31 项通过；`cargo test` 38 项通过（新增千问办公 DB 解析、商汤小浣熊轨迹解析与价目匹配测试）。
+- 本机实测：千问办公 592,828,253 token / $3.90（与 `qwenwork.db` 会话汇总一致，18 个会话）；商汤小浣熊 56,363,888 token / 估算 $56.90（3 个会话）；七源合计 695,928,986 token。
+- 渲染层用模拟快照在 420px 宽度下截图核对：双列卡片无横向溢出，今日数值不截断。
+
+### 发布
+
+- 版本 1.7.0 → 1.8.0。
+
 ## 1.7.0 — 2026-12-23
 
 ### 新增

@@ -8,6 +8,8 @@ const TOOLS = [
   { key: 'pi', name: 'Pi', accent: '#5EBDCF' },
   { key: 'grok', name: 'Grok Build', accent: '#9B8CFF' },
   { key: 'teleagent', name: 'TeleAgent', accent: '#4D6BFE' },
+  { key: 'qwenwork', name: '千问办公', accent: '#5B7CFA' },
+  { key: 'raccoon', name: '商汤小浣熊', accent: '#FF7A45' },
 ];
 
 const refs = {};
@@ -68,6 +70,7 @@ function buildCards() {
       chipOut: card.querySelector('.chip-out-val'),
       chipCache: card.querySelector('.chip-cache-val'),
       chips: card.querySelector('.stat-chips'),
+      chipCacheWrap: card.querySelector('.chip-cache-val').parentElement,
       bubbles: card.querySelector('.bubble-layer'),
     };
     prev[t.key] = { tokens: 0, cost: 0 };
@@ -109,6 +112,8 @@ function handleData(payload) {
       r.chipIn.textContent = formatCompact(d.tokens.input);
       r.chipOut.textContent = formatCompact(d.tokens.output);
       r.chipCache.textContent = formatCompact(cache);
+      // 缓存为零时不占芯片位，避免窄卡片无意义换行
+      r.chipCacheWrap.hidden = cache === 0;
       r.chips.hidden = false;
       r.today.textContent = `今日 +${formatCompact(d.today.total)}`;
       r.today.title = '';
@@ -175,7 +180,7 @@ function updateEmptyBanner(snapshot) {
     .filter((t) => t.status !== 'ok')
     .map((t) => `${t.label}:${t.status === 'missing' ? '无目录' : t.status === 'empty' ? '无会话' : '异常'}`)
     .join(' · ');
-      body.textContent = issues || sources.banner || '请先使用 Claude / Codex / Pi / Grok / TeleAgent 产生本地会话';
+      body.textContent = issues || sources.banner || '请先使用 Claude / Codex / Pi / Grok / TeleAgent / 千问办公 / 商汤小浣熊 产生本地会话';
 }
 
 function updatePeriod(snapshot) {

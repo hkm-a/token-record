@@ -1,4 +1,7 @@
-use super::collectors::{home_dir, list_jsonl_files_recursive, list_teleagent_logs, teleagent_root};
+use super::collectors::{
+    home_dir, list_jsonl_files_recursive, list_raccoon_sessions, list_teleagent_logs,
+    qwenwork_root, raccoon_root, teleagent_root,
+};
 use super::types::{SourceInfo, SourcesResult};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -6,6 +9,8 @@ use std::path::{Path, PathBuf};
 enum ProbeKind {
     JsonlRecursive,
     TeleagentLogs,
+    QwenWorkDb,
+    RaccoonSessions,
 }
 
 impl ProbeKind {
@@ -13,6 +18,10 @@ impl ProbeKind {
         match self {
             ProbeKind::JsonlRecursive => list_jsonl_files_recursive(root).len() as u64,
             ProbeKind::TeleagentLogs => list_teleagent_logs(root).len() as u64,
+            ProbeKind::QwenWorkDb => {
+                if root.join("qwenwork.db").is_file() { 1 } else { 0 }
+            }
+            ProbeKind::RaccoonSessions => list_raccoon_sessions(root).len() as u64,
         }
     }
 }
@@ -66,6 +75,22 @@ const PROBES: &[ProbeDef] = &[
         hint: "~/.local/share/TeleAgent/users/*/log/ais-*.log",
         how: "使用 TeleAgent（3.3.0+）产生对话后会出现用量",
         kind: ProbeKind::TeleagentLogs,
+    },
+    ProbeDef {
+        key: "qwenwork",
+        label: "千问办公",
+        root: qwenwork_root,
+        hint: "~/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db",
+        how: "使用千问办公产生对话后会出现用量",
+        kind: ProbeKind::QwenWorkDb,
+    },
+    ProbeDef {
+        key: "raccoon",
+        label: "商汤小浣熊",
+        root: raccoon_root,
+        hint: "~/.office-raccoon/agent/sessions/*/session.jsonl",
+        how: "使用商汤小浣熊产生对话后会出现用量",
+        kind: ProbeKind::RaccoonSessions,
     },
 ];
 
