@@ -7,6 +7,7 @@ const TOOLS = [
   { key: 'codex', name: 'Codex', accent: '#10A37F' },
   { key: 'pi', name: 'Pi', accent: '#5EBDCF' },
   { key: 'grok', name: 'Grok Build', accent: '#9B8CFF' },
+  { key: 'teleagent', name: 'TeleAgent', accent: '#4D6BFE' },
 ];
 
 const refs = {};
@@ -174,7 +175,7 @@ function updateEmptyBanner(snapshot) {
     .filter((t) => t.status !== 'ok')
     .map((t) => `${t.label}:${t.status === 'missing' ? '无目录' : t.status === 'empty' ? '无会话' : '异常'}`)
     .join(' · ');
-      body.textContent = issues || sources.banner || '请先使用 Claude / Codex / Pi / Grok 产生本地会话';
+      body.textContent = issues || sources.banner || '请先使用 Claude / Codex / Pi / Grok / TeleAgent 产生本地会话';
 }
 
 function updatePeriod(snapshot) {

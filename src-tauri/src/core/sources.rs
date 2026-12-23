@@ -1,7 +1,21 @@
-use super::collectors::{home_dir, list_jsonl_files, list_jsonl_files_recursive};
+use super::collectors::{home_dir, list_jsonl_files_recursive, list_teleagent_logs, teleagent_root};
 use super::types::{SourceInfo, SourcesResult};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+enum ProbeKind {
+    JsonlRecursive,
+    TeleagentLogs,
+}
+
+impl ProbeKind {
+    fn count(&self, root: &Path) -> u64 {
+        match self {
+            ProbeKind::JsonlRecursive => list_jsonl_files_recursive(root).len() as u64,
+            ProbeKind::TeleagentLogs => list_teleagent_logs(root).len() as u64,
+        }
+    }
+}
 
 struct ProbeDef {
     key: &'static str,
@@ -9,7 +23,7 @@ struct ProbeDef {
     root: fn() -> PathBuf,
     hint: &'static str,
     how: &'static str,
-    recursive: bool,
+    kind: ProbeKind,
 }
 
 const PROBES: &[ProbeDef] = &[
@@ -19,7 +33,7 @@ const PROBES: &[ProbeDef] = &[
         root: || home_dir().join(".claude").join("projects"),
         hint: "~/.claude/projects/*/*.jsonl",
         how: "使用 Claude Code 产生会话后会出现用量",
-        recursive: true,
+        kind: ProbeKind::JsonlRecursive,
     },
     ProbeDef {
         key: "codex",
@@ -27,7 +41,7 @@ const PROBES: &[ProbeDef] = &[
         root: || home_dir().join(".codex").join("sessions"),
         hint: "~/.codex/sessions/**/*.jsonl",
         how: "使用 Codex 产生会话后会出现用量",
-        recursive: true,
+        kind: ProbeKind::JsonlRecursive,
     },
     ProbeDef {
         key: "pi",
@@ -35,7 +49,7 @@ const PROBES: &[ProbeDef] = &[
         root: || home_dir().join(".pi").join("agent").join("sessions"),
         hint: "~/.pi/agent/sessions/**/*.jsonl",
         how: "使用 Pi 产生会话后会出现用量",
-        recursive: true,
+        kind: ProbeKind::JsonlRecursive,
     },
     ProbeDef {
         key: "grok",
@@ -43,7 +57,15 @@ const PROBES: &[ProbeDef] = &[
         root: || home_dir().join(".grok").join("sessions"),
         hint: "~/.grok/sessions/**/updates.jsonl",
         how: "使用 Grok Build 产生会话后会出现用量",
-        recursive: true,
+        kind: ProbeKind::JsonlRecursive,
+    },
+    ProbeDef {
+        key: "teleagent",
+        label: "TeleAgent",
+        root: teleagent_root,
+        hint: "~/.local/share/TeleAgent/users/*/log/ais-*.log",
+        how: "使用 TeleAgent（3.3.0+）产生对话后会出现用量",
+        kind: ProbeKind::TeleagentLogs,
     },
 ];
 
@@ -60,15 +82,7 @@ pub fn probe_sources() -> SourcesResult {
         let root = (probe.root)();
         let exists = root.exists();
 
-        let file_count = if exists {
-            if probe.recursive {
-                list_jsonl_files_recursive(&root).len() as u64
-            } else {
-                list_jsonl_files(&root).len() as u64
-            }
-        } else {
-            0
-        };
+        let file_count = if exists { probe.kind.count(&root) } else { 0 };
 
         let (status, message) = if !exists {
             missing += 1;

@@ -1,5 +1,22 @@
 # 变更记录
 
+## 1.7.0 — 2026-12-23
+
+### 新增
+
+- **TeleAgent 用量采集**：读取 `~/.local/share/TeleAgent/users/*/log/ais-*.log`（可用 `TOKENREC_TELEAGENT_DIR` 覆盖）中的 `[usage_enqueue]` 记录，将输入 / 输出 token 与费用作为第五个来源，在悬浮窗卡片、空源提示与 `trcli` 中展示。同一条消息在重启或重试时会被重复入队（甚至跨天重放），按 `message_id` 去重并保留最早时间，避免重复计数与归日漂移。
+- TeleAgent 3.3.0+ 的日志才包含 `[usage_enqueue]` 的 token 数；更早版本只有 `[usage_observed]` 标记，暂无可用用量。
+- 内置价目表补充 `deepseek-v4.1-flash-1214-free`（免费）；README 与 hero 同步为五源。
+
+### 验证
+
+- `npm test` 31 项通过；`cargo test` 35 项通过（新增 TeleAgent 解析 / 去重与免费模型计价测试）。
+- 本机真实日志：59 条唯一消息，输入 3,839,730 / 输出 25,683 token，与独立脚本复核一致；`trcli` 显示 TeleAgent 卡片与今日 135,722 token。
+
+### 发布
+
+- 版本 1.6.9 → 1.7.0。
+
 ## 1.6.9 — 2026-12-22
 
 ### 修复

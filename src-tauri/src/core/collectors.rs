@@ -627,3 +627,158 @@ pub fn parse_grok_file(path: &Path) -> Vec<TokenEvent> {
     }
     events
 }
+
+// ═══════════════════════════════════════════════════════
+// TeleAgent 采集器
+// 数据来源：~/.local/share/TeleAgent/users/<账号>/log/ais-*.log
+// 日志行：[ISO时间] ...|[usage_enqueue] session_id="…" message_id="…"
+//         provider_id="…" model_id="…" input=N output=N total=N persisted=true
+// 仅 TeleAgent 3.3.0+ 写入 usage_enqueue；更早版本只有 usage_observed 标记，无 token 数。
+// ═══════════════════════════════════════════════════════
+
+/// TeleAgent 数据根目录（users 目录）；可用 TOKENREC_TELEAGENT_DIR 覆盖。
+pub fn teleagent_root() -> PathBuf {
+    if let Ok(p) = std::env::var("TOKENREC_TELEAGENT_DIR") {
+        if !p.trim().is_empty() {
+            return PathBuf::from(p);
+        }
+    }
+    home_dir()
+        .join(".local")
+        .join("share")
+        .join("TeleAgent")
+        .join("users")
+}
+
+/// 列出 TeleAgent 用量日志（递归查找 ais-*.log）
+pub fn list_teleagent_logs(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    if dir.exists() {
+        collect_teleagent_logs(dir, &mut files);
+    }
+    files
+}
+
+fn collect_teleagent_logs(dir: &Path, files: &mut Vec<PathBuf>) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect_teleagent_logs(&path, files);
+            } else if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+                if name.starts_with("ais-") && name.ends_with(".log") {
+                    files.push(path);
+                }
+            }
+        }
+    }
+}
+
+/// 从日志片段提取 key="value" 或 key=value 字段
+fn teleagent_field<'a>(payload: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("{}=", key);
+    let start = payload.find(&needle)? + needle.len();
+    let rest = &payload[start..];
+    if let Some(stripped) = rest.strip_prefix('"') {
+        let end = stripped.find('"')?;
+        Some(&stripped[..end])
+    } else {
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        if end == 0 {
+            None
+        } else {
+            Some(&rest[..end])
+        }
+    }
+}
+
+pub fn collect_teleagent_events() -> Vec<TokenEvent> {
+    let files = list_teleagent_logs(&teleagent_root());
+    // 重启/重试会让同一条消息在日志里重复 enqueue（甚至跨天重放），
+    // 按 message_id 全局去重并保留最早出现的记录与时间。
+    let mut by_key: HashMap<String, TokenEvent> = HashMap::new();
+    for file in &files {
+        for ev in parse_file_cached(file, parse_teleagent_file) {
+            match by_key.get(&ev.dedupe_key) {
+                Some(existing) if existing.timestamp <= ev.timestamp => {}
+                _ => {
+                    by_key.insert(ev.dedupe_key.clone(), ev);
+                }
+            }
+        }
+    }
+    let mut events: Vec<TokenEvent> = by_key.into_values().collect();
+    events.sort_by_key(|e| e.timestamp);
+    events
+}
+
+pub fn parse_teleagent_file(path: &Path) -> Vec<TokenEvent> {
+    let content = match std::fs::read_to_string(path) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
+    let file_stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("unknown");
+    let marker = "[usage_enqueue]";
+    let mut by_message: HashMap<String, TokenEvent> = HashMap::new();
+
+    for (index, line) in content.lines().enumerate() {
+        let Some(pos) = line.find(marker) else { continue };
+        let payload = &line[pos + marker.len()..];
+        let model = match teleagent_field(payload, "model_id") {
+            Some(m) if !m.is_empty() => m.to_string(),
+            _ => continue,
+        };
+        let input = teleagent_field(payload, "input")
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0);
+        let output = teleagent_field(payload, "output")
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0);
+        if input == 0 && output == 0 {
+            continue;
+        }
+        let ts = line
+            .strip_prefix('[')
+            .and_then(|r| r.find(']').map(|i| parse_ts(&r[..i])))
+            .unwrap_or(0);
+        let session_id = teleagent_field(payload, "session_id").unwrap_or("").to_string();
+        let msg_id = teleagent_field(payload, "message_id").unwrap_or("");
+        let dedupe_key = if !msg_id.is_empty() {
+            format!("teleagent:{}", msg_id)
+        } else {
+            format!("teleagent:{}:{}:{}", file_stem, index + 1, ts)
+        };
+
+        // 同一条消息在文件中重复出现时保留最早时间（归入首次用量当日）
+        if let Some(existing) = by_message.get(&dedupe_key) {
+            if existing.timestamp <= ts {
+                continue;
+            }
+        }
+
+        let cost = super::pricing::calc_cost(input, output, 0, 0, &model);
+        let estimated = super::pricing::is_estimated(&model);
+        by_message.insert(
+            dedupe_key.clone(),
+            TokenEvent {
+                tool: "teleagent".to_string(),
+                model,
+                model_label: String::new(),
+                input,
+                output,
+                cache_write: 0,
+                cache_read: 0,
+                cost,
+                estimated,
+                day_key: local_day_key(ts),
+                dedupe_key,
+                session_id,
+                timestamp: ts,
+            },
+        );
+    }
+
+    let mut events: Vec<TokenEvent> = by_message.into_values().collect();
+    events.sort_by_key(|e| e.timestamp);
+    events
+}

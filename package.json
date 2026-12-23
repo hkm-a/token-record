@@ -1,7 +1,7 @@
 {
   "name": "token-record",
-  "version": "1.6.9",
-  "description": "记录 Claude Code、Codex、Pi、Grok Build 的 token 与金钱消耗，并以桌面悬浮窗展示",
+  "version": "1.7.0",
+  "description": "记录 Claude Code、Codex、Pi、Grok Build、TeleAgent 的 token 与金钱消耗，并以桌面悬浮窗展示",
   "scripts": {
     "test": "node --test",
     "icon": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/make-icon.ps1 && node scripts/png2ico.js",
@@ -16,6 +16,7 @@
     "codex",
     "pi",
     "grok",
+    "teleagent",
     "tauri"
   ],
   "author": "hkm",

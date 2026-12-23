@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
   <title id="title">Token 记录</title>
-  <desc id="desc">桌面用量监控工具，汇总 Claude Code、Codex、Pi 与 Grok Build 的本地 token 用量和费用。</desc>
+  <desc id="desc">桌面用量监控工具，汇总 Claude Code、Codex、Pi、Grok Build 与 TeleAgent 的本地 token 用量和费用。</desc>
   <rect width="1200" height="420" rx="24" fill="#101418"/>
   <rect x="1" y="1" width="1198" height="418" rx="23" fill="none" stroke="#29323a"/>
   
@@ -11,19 +11,19 @@
     <text x="36" y="22" fill="#a8dabb" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16">DESKTOP USAGE MONITOR</text>
     
     <text x="0" y="110" fill="#f5f7f8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="72" font-weight="700">Token 记录</text>
-    <text x="2" y="155" fill="#b8c1c8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="25">把四种 AI 编码工具的本地用量和费用放在桌面上。</text>
+    <text x="2" y="155" fill="#b8c1c8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="25">把五种 AI 工具的本地用量和费用放在桌面上。</text>
     <text x="2" y="194" fill="#7f8a93" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="21">读取会话记录 · 增量汇总 · 分模型计价 · 可折叠悬浮窗</text>
     
     <path d="M2 245H480" stroke="#2b343c" stroke-width="2"/>
     
     <text x="2" y="286" fill="#d5dce0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">LOCAL ONLY</text>
     <text x="170" y="286" fill="#77838d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">2s INCREMENTAL SCAN</text>
-    <text x="380" y="286" fill="#77838d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">4 SOURCES</text>
+    <text x="380" y="286" fill="#77838d" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">5 SOURCES</text>
   </g>
 
   <!-- 右侧实时面板 -->
   <g id="usage-proof" transform="translate(680 44)">
-    <rect width="456" height="332" rx="18" fill="#171d22" stroke="#35414b"/>
+    <rect width="456" height="372" rx="18" fill="#171d22" stroke="#35414b"/>
     
     <circle cx="28" cy="30" r="6" fill="#ec7765"/>
     <circle cx="48" cy="30" r="6" fill="#e8bd63"/>
@@ -64,6 +64,15 @@
       <text x="46" y="22" fill="#f0f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="600">Grok Build</text>
       <text x="46" y="40" fill="#8d9aa4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">TURN_COMPLETED · updates.jsonl</text>
       <text x="306" y="32" fill="#dec4ef" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="700">LOCAL</text>
+    </g>
+
+    <!-- TeleAgent -->
+    <g id="teleagent-card" transform="translate(22 296)">
+      <rect width="412" height="50" rx="10" fill="#20282f"/>
+      <circle cx="21" cy="25" r="8" fill="#4d6bfe"/>
+      <text x="46" y="22" fill="#f0f4f6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="600">TeleAgent</text>
+      <text x="46" y="40" fill="#8d9aa4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">USAGE_ENQUEUE · ais-*.log</text>
+      <text x="306" y="32" fill="#bcc8ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="700">LOCAL</text>
     </g>
   </g>
 </svg>

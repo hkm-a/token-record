@@ -450,6 +450,68 @@ fn test_grok_reasoning_is_output() {
     assert_eq!(events[0].cost, pricing::calc_cost(80, 70, 0, 20, "grok-4"));
 }
 
+// ── TeleAgent 日志采集 ──
+
+fn tmp_raw(name: &str, content: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("tokenrec-test-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join(name);
+    std::fs::write(&path, content).unwrap();
+    path
+}
+
+#[test]
+fn test_teleagent_usage_enqueue_parsed_and_deduped() {
+    let p = tmp_raw(
+        "ais-2026-12-22-v-3.3.0.000.log",
+        concat!(
+            "[2026-12-22T13:20:47.955Z] [INFO] 2026-12-22 21:20:47.955|-|[usage_enqueue] session_id=\"ses_a\" message_id=\"msg_1\" provider_id=\"p\" model_id=\"deepseek-v4.1-flash-1214-free\" input=65532 output=637 total=66169 persisted=true\n",
+            "[2026-12-22T13:20:48.000Z] [INFO] 2026-12-22 21:20:48.000|-|[usage_observed] session_id=\"ses_a\" message_id=\"msg_1\" provider_id=\"p\" model_id=\"deepseek-v4.1-flash-1214-free\" recorder_enabled=true\n",
+            "[2026-12-22T14:44:04.849Z] [INFO] 2026-12-22 22:44:04.849|-|[usage_enqueue] session_id=\"ses_a\" message_id=\"msg_1\" provider_id=\"p\" model_id=\"deepseek-v4.1-flash-1214-free\" input=65532 output=637 total=66169 persisted=true\n",
+            "[2026-12-22T14:45:00.000Z] [INFO] 2026-12-22 22:45:00.000|-|[usage_enqueue] session_id=\"ses_a\" message_id=\"msg_2\" provider_id=\"p\" model_id=\"deepseek-v4.1-flash-1214-free\" input=100 output=50 total=150 persisted=true\n",
+        ),
+    );
+
+    let events = collectors::parse_teleagent_file(&p);
+    assert_eq!(events.len(), 2, "重复 enqueue 与 usage_observed 行应忽略");
+
+    let first = &events[0];
+    assert_eq!(first.tool, "teleagent");
+    assert_eq!(first.model, "deepseek-v4.1-flash-1214-free");
+    assert_eq!(first.input, 65532);
+    assert_eq!(first.output, 637);
+    assert_eq!(first.session_id, "ses_a");
+    assert_eq!(first.dedupe_key, "teleagent:msg_1");
+    assert_eq!(
+        first.timestamp,
+        chrono::DateTime::parse_from_rfc3339("2026-12-22T13:20:47.955Z")
+            .unwrap()
+            .timestamp_millis()
+    );
+    let expected_day = chrono::DateTime::parse_from_rfc3339("2026-12-22T13:20:47.955Z")
+        .unwrap()
+        .with_timezone(&chrono::Local)
+        .format("%Y-%m-%d")
+        .to_string();
+    assert_eq!(first.day_key, expected_day);
+    assert_eq!(first.cost, 0.0, "免费模型费用为 0");
+    assert!(!first.estimated);
+
+    assert_eq!(events[1].dedupe_key, "teleagent:msg_2");
+    assert_eq!(events[1].input, 100);
+    assert_eq!(events[1].output, 50);
+}
+
+#[test]
+fn test_pricing_teleagent_free_model() {
+    assert!(pricing::is_free("deepseek-v4.1-flash-1214-free"));
+    assert_eq!(
+        pricing::match_model("deepseek-v4.1-flash-1214-free"),
+        "deepseek-v4.1-flash-1214-free"
+    );
+    assert!(!pricing::is_estimated("deepseek-v4.1-flash-1214-free"));
+}
+
 // ── 按日历史合并语义 ──
 
 fn day_tool(total: u64, cost: f64) -> token_record_lib::core::types::DayToolStat {
