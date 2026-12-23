@@ -1,11 +1,11 @@
 {
-  "version": "1.6.9",
-  "notes": "修复高 DPI 窗口内容裁剪、折叠偏好未保存、价目覆盖文件未生效与 CSP 缺失；补齐空源占位并同步文档。",
-  "pub_date": "2026-12-22T15:46:12Z",
+  "version": "1.7.0",
+  "notes": "新增 TeleAgent 用量采集，作为第五个工具来源展示 token 与费用；按消息去重，避免重启重放重复计数。",
+  "pub_date": "2026-12-23T07:39:28Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/hkm-a/token-record/releases/download/v1.6.9/Token._1.6.9_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTZ0IvQ3l5dW4zNmZjbFRnNUdkV09LT0hqbllMOVZ1SUJKdlB3V05DclhxZnRNM0JibTNyZDJWMjRzUndERU1Qd1hKWFJCaEZjV1Y0WTduT1FtUFQyeGo3ajFuNDU0SWdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTU0MzY3CWZpbGU6VG9rZW7orrDlvZVfMS42LjlfeDY0LXNldHVwLmV4ZQpyNlR1bXlpNnhZNGpkTitGaHVCRWJaSnRJS1JyWnNyZGgxRjdyQUdtNHh6MFdkaHp3bjBiSkk4NXhuUytrYkpHdW1HTTBlaGFPR3B3bUVvSGxHVmtEdz09Cg=="
+      "url": "https://github.com/hkm-a/token-record/releases/download/v1.7.0/Token._1.7.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTZ0IvQ3l5dW4zNmNlVWRUMGJJbmZzcXdtK2RqU1ltZE5RR21lMjBSalhvUHh0N290WjB1N0UybXZiWWw2ZmZSVU50RHJVRXdpaGVSV2FxL0JJRWpmVmhNTTBxc2twbkFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDExNTYyCWZpbGU6VG9rZW7orrDlvZVfMS43LjBfeDY0LXNldHVwLmV4ZQppc1pWUERpS2RsZjM4eXpYakpqellFZjQ0K0tDN3BCUUFFWUZsZ2d4ellVb21ZbGhoRVkzaXR6ck1GQ3RSRUJaRXpMUkEvandSa0MzTVVJQWJVTmJBZz09Cg=="
     }
   }
 }
