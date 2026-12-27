@@ -57,13 +57,23 @@ const TOOL_LABEL: &[(&str, &str)] = &[
     ("provider:xingchiapi", "Xingchi API（网络）"),
 ];
 
-fn tool_label(key: &str) -> &str {
+fn tool_label(key: &str) -> String {
     for &(k, label) in TOOL_LABEL {
         if k == key {
-            return label;
+            return label.to_string();
         }
     }
-    key
+    // 未登记的 provider（用户通过 proxy-rules.json 自行添加的）也给出可读名称，
+    // 与 GUI 的兜底规则一致：首字母大写 + （网络）。
+    if let Some(raw) = key.strip_prefix("provider:") {
+        let mut chars = raw.chars();
+        let name: String = match chars.next() {
+            Some(c) => c.to_uppercase().chain(chars).collect(),
+            None => "未知".to_string(),
+        };
+        return format!("{name}（网络）");
+    }
+    key.to_string()
 }
 
 fn print_snapshot(snapshot: &Snapshot) {

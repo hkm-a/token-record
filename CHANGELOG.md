@@ -11,15 +11,17 @@
 - **更新提示**：读取仓库 `public/latest.json` 与当前版本比较；新版金色脉冲并点击打开下载页，手动点击版本号显示「检查中… / 已最新 / 检查失败」；不再由 updater 静默安装重启。
 - **桌面图标**：新增 `src-tauri/build.rs`（`embed-resource` 离线可用）+ `icons/icon.rc`，只给 `token-record.exe` 嵌入图标资源，桌面/资源管理器/任务栏显示品牌图标（渐变圆角方块 + 白色 T）而非默认 exe 图标。`icons/icon.ico` 改为多尺寸（16/20/24/32/40/48/64/128 32bpp BMP + 256 PNG，由 `scripts/make-ico.ps1` 从矢量重绘生成）；缺少 Windows SDK 时构建只警告、不阻断。
 - **Freecode 网络拦截**：`tr-proxy` 内置规则新增 `freecode`（host `api.freecode.sh`，path 前缀 `/api/workspace/inference/`，协议自动识别，覆盖本地 runtime 转发的 Anthropic Messages 形态 SSE）；仅推理路径解析记账，账号/遥测等同 host 路径透传。GUI 网络卡片元数据与 `trcli` 标签同步为「Freecode」，内置规则共 18 个 provider / 21 个 host；`crates/tr-proxy/README.md` 同步。
+- **网络规则热加载与数据驱动扩展**：`tr-proxy` 运行期间监视规则文件（默认 `%APPDATA%\token-record\proxy-rules.json`，或 `--rules` 指定的文件），内容变化后约 2 秒内自动热加载并同步 `/proxy.pac`；新增/覆盖 provider 只需写 JSON，无需重新编译或重启代理（类比 sing-box 本地 rule-set 自动重载、Clash/mihomo 规则集热更新、ModelTap 的 `sites` 配置）。解析失败或规则字段缺失时保留当前规则并写日志；删除规则文件回退内置规则。新增 `trproxy print-rules` 导出合并后的规则 JSON 作为模板；`Handler` 内部改为可替换规则（`RwLock<Arc<Rules>>`）；`trcli` 对未登记的 `provider:<key>` 自动生成「首字母大写 + （网络）」标签（GUI 此前已有同样兜底），新增 provider 不必再改 `meta.rs`/`cli.rs` 即可显示。
 - **移除旧前端**：删除 `src/`（renderer / JS 核心 / JS 价目表）、`test/`、`package.json`、`package-lock.json`、`.npmrc`、Tauri 配置（`build.rs`、`tauri.conf.json`、`capabilities/`、`gen/`）及 Electron 时期的快捷方式/图标脚本文本；发布工作流改为 `cargo test` + `cargo build --release` 并上传 `token-record.exe`。
 
 ### 验证
 
-- `cargo test --manifest-path src-tauri/Cargo.toml`：lib 9、bin 3、core_tests 39、json_check 1、refresh_bench 1 全部通过；`cargo test --manifest-path crates/tr-proxy/Cargo.toml` 25 项通过。
+- `cargo test --manifest-path src-tauri/Cargo.toml`：lib 9、bin 3、core_tests 39、json_check 1、refresh_bench 1 全部通过；`cargo test --manifest-path crates/tr-proxy/Cargo.toml` 28 项通过（含用户规则合并/错误返回、规则序列化往返、运行时替换规则立即生效）。
 - 实机验证（`TOKENREC_CONFIG_DIR` 指向临时配置目录，真实配置未改动）：展开态 420×262 与 HUD 190×26 渲染正常；HUD 悬停手柄/展开按钮（点击后切换为 420×262 并写回 `compact:false`）/关闭按钮/提示、关闭隐藏且进程存活；托盘左键切换、菜单命令「显示/隐藏」「展开/折叠为 HUD」生效；折叠/展开写回 `prefs.json`；置顶切换窗口扩展样式、静音写入 `ui.json`；清空两段确认后写入 `reset.json` 并显示空态横幅；标题栏拖拽移动；版本点击显示「已最新」；暗色 tooltip 正常。
 - 内存：本机 eframe/glow 空窗口基线约 WS 192MB / Priv 183MB（AMD 驱动映射为主）；本应用约 WS 220–260MB / Priv 226–250MB，其中约 38MB 为两份微软雅黑字体。
 - 图标：`ExtractAssociatedIcon` 从 release exe 提取到渐变 T 图标；桌面上替换后的 `token-record.exe` 校验一致。
 - Freecode 拦截：临时配置目录 + 临时端口 18799 的独立 trproxy 实例实测 `print-pac` 与 PAC 均含 `api.freecode.sh`，`curl` POST `/api/workspace/inference/v1/messages` 经代理透传到上游（无凭据返回 403，无 usage 不记账）；真实配置部署后重启 trproxy（18 provider / 21 host），实时 PAC 含 `api.freecode.sh` 且回退仍为 `PROXY 127.0.0.1:7890`。真实 Freecode 对话的 usage 字段是否由上游返回待用户实际对话验证。
+- 规则热加载：临时配置目录 + 临时端口 18799 实测——初始 PAC 无新 host；写入 `proxy-rules.json` 新增 `example-llm` 后 4 秒内 PAC 出现该 host（provider 18→19）；改为非法 JSON 后保留旧规则并在日志提示解析错误；删除规则文件后 PAC 移除该 host（回落 18 个内置 provider）；`print-rules` 输出为合法 JSON 且含全部 18 个 provider。
 
 ## 1.8.0 — 2026-12-23
 

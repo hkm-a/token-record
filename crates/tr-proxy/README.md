@@ -57,7 +57,7 @@ cargo run --manifest-path crates/tr-proxy/Cargo.toml -- uninstall
 ## 命令行
 
 ```
-trproxy [选项] [run|install|uninstall|status|print-ca|print-pac]
+trproxy [选项] [run|install|uninstall|status|print-ca|print-pac|print-rules]
 ```
 
 | 选项 | 说明 |
@@ -77,6 +77,7 @@ trproxy [选项] [run|install|uninstall|status|print-ca|print-pac]
 | `status` | 只读查看系统代理注册表值、PAC 是否指向本机、端口监听、CA 是否受信任、备份内容、探测到的上游 |
 | `print-ca` | 生成（若不存在）并打印 CA 文件路径与 SHA1 |
 | `print-pac` | 打印按当前规则/上游/绕过项生成的 PAC 脚本 |
+| `print-rules` | 打印内置规则与用户规则合并后的 JSON（可复制到 `proxy-rules.json` 里改） |
 
 ## 白名单规则
 
@@ -109,7 +110,12 @@ trproxy [选项] [run|install|uninstall|status|print-ca|print-pac]
 | minimax | api.minimaxi.com, api.minimax.chat | /v1/text/chatcompletion_v2, /v1/chat/completions | 自动 |
 | freecode | api.freecode.sh | /api/workspace/inference/ | 自动 |
 
-用户规则文件（`<配置目录>/proxy-rules.json` 或 `--rules`）与内置规则合并：**同名 provider 整条替换，新名字追加**。修改后需重启 trproxy。
+用户规则文件（`<配置目录>/proxy-rules.json` 或 `--rules`）与内置规则合并：**同名 provider 整条替换，新名字追加**。
+
+- **新增 provider 不需要重新编译或重启 trproxy**：保存规则文件后约 2 秒内自动热加载，新 host 立即进入解密白名单，`/proxy.pac` 同步更新（客户端若缓存了 PAC，重启客户端或等其重新拉取即可）。
+- 规则文件校验失败时保留当前生效的规则并在日志里提示；删除文件则退回内置规则（`--rules` 显式指定的文件被删除时保留当前规则）。
+- 新 provider 在主程序 GUI 中会按 key 首字母大写显示为独立网络卡片（如 `my-gateway` → `My-gateway`），`trcli` 中显示为 `My-gateway（网络）`，无需改代码；想自定义名称/强调色或排序，再改 `src-tauri/src/gui/meta.rs`。
+- 想基于现有规则改：`trproxy print-rules` 导出合并后的完整 JSON，截取需要的条目放进 `proxy-rules.json` 即可。
 
 ```json
 {

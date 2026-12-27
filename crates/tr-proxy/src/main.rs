@@ -19,6 +19,7 @@ enum Command {
     Status,
     PrintCa,
     PrintPac,
+    PrintRules,
     Help,
     Version,
 }
@@ -53,7 +54,7 @@ fn print_usage() {
         r#"trproxy {version} — Token Record 本地用量采集代理
 
 用法:
-  trproxy [选项] [run|install|uninstall|status|print-ca|print-pac]
+  trproxy [选项] [run|install|uninstall|status|print-ca|print-pac|print-rules]
 
 子命令:
   run          启动本地代理（默认，前台运行，Ctrl+C 优雅退出）
@@ -62,6 +63,7 @@ fn print_usage() {
   status       查看系统代理、PAC 备份、CA 信任与端口状态
   print-ca     生成/打印本地 CA 文件路径
   print-pac    打印按当前规则与上游生成的 PAC 脚本
+  print-rules  打印内置规则与用户规则合并后的 JSON（可复制到 proxy-rules.json 修改）
 
 选项:
   --port <端口>        监听端口（默认 8787）
@@ -125,6 +127,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Options, String
                     "status" => Command::Status,
                     "print-ca" => Command::PrintCa,
                     "print-pac" => Command::PrintPac,
+                    "print-rules" => Command::PrintRules,
                     "help" => Command::Help,
                     "version" => Command::Version,
                     _ => return Err(format!("未知子命令: {other}")),
@@ -168,6 +171,7 @@ fn main() {
         Command::Status => cmd_status(&opts),
         Command::PrintCa => cmd_print_ca(),
         Command::PrintPac => cmd_print_pac(&opts),
+        Command::PrintRules => cmd_print_rules(&opts),
     };
 
     if let Err(e) = result {
@@ -197,6 +201,40 @@ fn load_rules(opts: &Options) -> Result<Rules, String> {
             Ok(Rules::load_with(Some(path)))
         }
         None => Ok(Rules::load()),
+    }
+}
+
+/// 监视规则文件：内容变化即热加载并同步 PAC。新增/覆盖 provider 只需改 JSON，
+/// 不必重新编译或重启 trproxy；解析失败时保留当前生效的规则。
+async fn watch_rules(path: PathBuf, strict: bool, handler: Handler) {
+    use std::time::Duration;
+    let mut last = std::fs::read(&path).ok();
+    let mut ticker = tokio::time::interval(Duration::from_secs(2));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        ticker.tick().await;
+        let raw = std::fs::read(&path).ok();
+        if raw == last {
+            continue;
+        }
+        if strict && raw.is_none() {
+            // --rules 显式指定的文件被删除：保留当前规则，等文件重新出现
+            last = raw;
+            eprintln!("[trproxy] 规则文件不存在，保留当前规则：{}", path.display());
+            continue;
+        }
+        last = raw;
+        match Rules::try_load_with(Some(&path)) {
+            Ok(rules) => {
+                let providers = rules.providers.len();
+                let hosts: usize = rules.providers.iter().map(|p| p.hosts.len()).sum();
+                handler.replace_rules(Arc::new(rules));
+                eprintln!(
+                    "[trproxy] 规则已热加载：{providers} 个 provider / {hosts} 个 host；PAC 已同步（客户端若缓存 PAC，需重启或等其重新拉取）"
+                );
+            }
+            Err(e) => eprintln!("[trproxy] 规则文件有误，保留当前规则：{e}"),
+        }
     }
 }
 
@@ -243,6 +281,13 @@ async fn run_proxy(opts: Options) -> Result<(), String> {
     );
     let connector = UpstreamConnector::new(upstream.clone());
 
+    // 运行时规则热加载：改 proxy-rules.json（或 --rules 指定的文件）后自动生效
+    let watch_path = opts
+        .rules
+        .clone()
+        .unwrap_or_else(|| tr_proxy::config_dir().join("proxy-rules.json"));
+    tokio::spawn(watch_rules(watch_path, opts.rules.is_some(), handler.clone()));
+
     let addr = SocketAddr::from(([127, 0, 0, 1], opts.port));
     let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| {
         format!("无法监听 {addr}: {e}（端口可能被占用，或已有 trproxy 在运行）")
@@ -272,7 +317,7 @@ async fn run_proxy(opts: Options) -> Result<(), String> {
             .map(|u| format!("{u}（CONNECT 隧道，失败自动直连）"))
             .unwrap_or_else(|| "直连".to_string())
     );
-    println!("[trproxy] 白名单：{provider_count} 个 provider / {host_count} 个 host；规则来源：{rules_source}");
+    println!("[trproxy] 白名单：{provider_count} 个 provider / {host_count} 个 host；规则来源：{rules_source}（规则文件改动自动热加载）");
     println!("[trproxy] PAC 绕过项：{} 条", bypass.len());
     println!(
         "[trproxy] 本地 CA：{}（{}）",
@@ -442,6 +487,13 @@ fn cmd_print_ca() -> Result<(), String> {
         println!("  SHA1：{sha1}");
     }
     println!("说明：只有本机代理（trproxy）用它为白名单模型 API 域名签发临时证书；执行 trproxy install 才会把 DER 证书加入当前用户受信任根证书。");
+    Ok(())
+}
+
+fn cmd_print_rules(opts: &Options) -> Result<(), String> {
+    let rules = load_rules(opts)?;
+    let json = serde_json::to_string_pretty(&rules).map_err(|e| format!("序列化规则失败: {e}"))?;
+    println!("{json}");
     Ok(())
 }
 

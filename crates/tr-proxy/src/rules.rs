@@ -80,27 +80,36 @@ impl Rules {
     }
 
     /// 加载内置规则，并合并指定用户规则文件（`None` 表示只用内置规则）。
+    /// 用户规则解析失败时打印错误并退回内置规则；热加载请用 Rules::try_load_with。
     pub fn load_with(path: Option<&Path>) -> Rules {
+        match Self::try_load_with(path) {
+            Ok(rules) => rules,
+            Err(e) => {
+                eprintln!("[trproxy] 用户规则文件解析失败，已忽略：{e}");
+                default_rules()
+            }
+        }
+    }
+
+    /// 同 Rules::load_with，但用户规则解析失败时返回 Err（供运行时热加载保留旧规则）。
+    /// 文件不存在视为没有用户规则，返回内置规则。
+    pub fn try_load_with(path: Option<&Path>) -> Result<Rules, String> {
         let mut rules = default_rules();
         let Some(path) = path else {
-            return rules;
+            return Ok(rules);
         };
         if !path.exists() {
-            return rules;
+            return Ok(rules);
         }
-        match Self::from_file(path) {
-            Ok(user) => {
-                for rule in user.providers {
-                    if let Some(existing) = rules.providers.iter_mut().find(|r| r.name == rule.name) {
-                        *existing = rule;
-                    } else {
-                        rules.providers.push(rule);
-                    }
-                }
+        let user = Self::from_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        for rule in user.providers {
+            if let Some(existing) = rules.providers.iter_mut().find(|r| r.name == rule.name) {
+                *existing = rule;
+            } else {
+                rules.providers.push(rule);
             }
-            Err(e) => eprintln!("[trproxy] 用户规则文件解析失败，已忽略 {}: {}", path.display(), e),
         }
-        rules
+        Ok(rules)
     }
 
     pub fn from_file(path: &Path) -> Result<Rules, String> {
@@ -326,6 +335,54 @@ mod tests {
         assert!(pac.contains("shExpMatch(host, \"*zhihu.com\")"));
         assert!(pac.contains("return \"PROXY 127.0.0.1:7890\";"));
         assert!(!pac.contains("DIRECT\";\n}"));
+    }
+
+    #[test]
+    fn user_rules_merge_and_errors() {
+        let dir = std::env::temp_dir().join(format!("trproxy-rules-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("proxy-rules.json");
+
+        // 文件不存在：纯内置规则
+        let base = Rules::try_load_with(Some(&path)).unwrap();
+        assert_eq!(base.providers.len(), default_rules().providers.len());
+        assert!(base.match_request("api.example-llm.test", "/v1/chat/completions").is_none());
+
+        // 新增 provider + 同名覆盖；无需重新编译
+        std::fs::write(
+            &path,
+            r#"{"providers":[
+                {"name":"example-llm","hosts":["api.example-llm.test"],"paths":["/v1/chat/completions"]},
+                {"name":"freecode","hosts":["override.freecode.test"],"paths":["/x"]}
+            ]}"#,
+        )
+        .unwrap();
+        let merged = Rules::try_load_with(Some(&path)).unwrap();
+        assert!(merged.intercepts_host("api.example-llm.test"));
+        let (rule, _) = merged.match_request("api.example-llm.test", "/v1/chat/completions").unwrap();
+        assert_eq!(rule.name, "example-llm");
+        assert!(merged.intercepts_host("override.freecode.test"));
+        assert!(!merged.intercepts_host("api.freecode.sh")); // 同名整条替换
+        let pac = merged.pac_script(8787, None, &[]);
+        assert!(pac.contains("host === \"api.example-llm.test\""));
+
+        // 非法 JSON：返回 Err，不污染调用方已有规则
+        std::fs::write(&path, "{ not json").unwrap();
+        assert!(Rules::try_load_with(Some(&path)).is_err());
+        // 缺少关键字段：同样是 Err
+        std::fs::write(&path, r#"{"providers":[{"name":"","hosts":[]}]}"#).unwrap();
+        assert!(Rules::try_load_with(Some(&path)).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn serialized_rules_roundtrip() {
+        let rules = default_rules();
+        let json = serde_json::to_string(&rules).unwrap();
+        let back: Rules = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.providers.len(), rules.providers.len());
+        assert!(back.match_request("api.freecode.sh", "/api/workspace/inference/v1/messages").is_some());
     }
 
     #[test]

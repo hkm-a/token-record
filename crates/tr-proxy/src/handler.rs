@@ -17,13 +17,14 @@ use hudsucker::{Body, HttpContext, HttpHandler, RequestOrResponse};
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, StreamBody};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::task::{Context, Poll};
 use std::time::Instant;
 
 #[derive(Clone)]
 pub struct Handler {
-    rules: Arc<Rules>,
+    /// 运行时可替换：规则文件热加载时整体换掉 Arc<Rules>。
+    rules: Arc<RwLock<Arc<Rules>>>,
     recorder: Arc<Recorder>,
     listen_port: u16,
     upstream: Option<String>,
@@ -50,7 +51,7 @@ impl Handler {
         bypass: Vec<String>,
     ) -> Self {
         Self {
-            rules,
+            rules: Arc::new(RwLock::new(rules)),
             recorder,
             listen_port,
             upstream,
@@ -59,8 +60,17 @@ impl Handler {
         }
     }
 
+    fn current_rules(&self) -> Arc<Rules> {
+        Arc::clone(&self.rules.read().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// 运行时替换规则（热加载）：后续的 CONNECT/TLS 判断、请求解析与 PAC 立即生效。
+    pub fn replace_rules(&self, rules: Arc<Rules>) {
+        *self.rules.write().unwrap_or_else(|e| e.into_inner()) = rules;
+    }
+
     fn pac_script(&self) -> String {
-        self.rules
+        self.current_rules()
             .pac_script(self.listen_port, self.upstream.as_deref(), &self.bypass)
     }
 }
@@ -97,7 +107,7 @@ impl HttpHandler for Handler {
         client_hello: tokio_rustls::rustls::server::ClientHello<'_>,
     ) -> bool {
         match client_hello.server_name() {
-            Some(name) => self.rules.intercepts_host(name),
+            Some(name) => self.current_rules().intercepts_host(name),
             None => false,
         }
     }
@@ -142,7 +152,7 @@ impl Handler {
             }
         }
 
-        if let Some((rule, protocol)) = self.rules.match_request(&host, &path) {
+        if let Some((rule, protocol)) = self.current_rules().match_request(&host, &path) {
             let request_id = header_str(req.headers(), &["x-request-id", "request-id", "x-ds-trace-id"])
                 .map(str::to_string);
             self.pending = Some(Pending {
@@ -220,7 +230,7 @@ impl Handler {
                     .map(|h| split_host_port(h).0.to_string())
             })
             .unwrap_or_default();
-        self.rules.intercepts_host(&host)
+        self.current_rules().intercepts_host(&host)
     }
 }
 
@@ -367,6 +377,30 @@ mod tests {
         assert!(h.intercept_connect(&req("api.freecode.sh:443")));
         assert!(!h.intercept_connect(&req("example.com:443")));
         assert!(!h.intercept_connect(&req("api.anthropic.com.evil.com:443")));
+    }
+
+    #[tokio::test]
+    async fn replace_rules_takes_effect_immediately() {
+        let h = handler();
+        let req = |uri: &str| {
+            Request::builder()
+                .method(Method::CONNECT)
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap()
+        };
+        assert!(!h.intercept_connect(&req("api.new-provider.test:443")));
+        let mut rules = default_rules();
+        rules.providers.push(crate::rules::ProviderRule {
+            name: "new-provider".to_string(),
+            hosts: vec!["api.new-provider.test".to_string()],
+            paths: vec!["/v1/chat/completions".to_string()],
+            protocol: None,
+        });
+        h.replace_rules(Arc::new(rules));
+        assert!(h.intercept_connect(&req("api.new-provider.test:443")));
+        let pac = h.pac_script();
+        assert!(pac.contains("host === \"api.new-provider.test\""));
     }
 
     #[tokio::test]
