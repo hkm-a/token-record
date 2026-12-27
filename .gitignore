@@ -18,6 +18,7 @@ NUL.*
 dist/
 out/
 src-tauri/target/
+crates/*/target/
 .temp/
 
 # Tauri 签名私钥（切勿提交）

@@ -20,7 +20,8 @@ body {
 }
 
 body {
-  padding: 10px;
+  /* 亚克力材质铺满整个窗口，不再留透明外边距（避免阴影/模糊在边缘残留） */
+  padding: 0;
 }
 
 .num {
@@ -36,14 +37,13 @@ body {
   flex-direction: column;
   border-radius: 18px;
   overflow: hidden;
-  background: linear-gradient(160deg, rgba(30, 32, 46, 0.9), rgba(15, 16, 23, 0.95));
-  /* backdrop-filter is performance-heavy and causes drag stutter;
-     toggled to 'none' during window drag via body.dragging */
-  backdrop-filter: blur(8px) saturate(120%);
-  -webkit-backdrop-filter: blur(8px) saturate(120%);
+  /* 透明亚克力：模糊底由系统 DWM 合成（tauri.conf.json windowEffects=acrylic），
+     HTML 只叠一层半透明深色染色 + 内高光；不再用 CSS 外阴影，
+     避免透明窗口边缘露出被裁切的阴影残留。 */
+  background: linear-gradient(160deg, rgba(28, 31, 46, 0.66), rgba(11, 12, 18, 0.78));
   will-change: transform;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 #app::before {
@@ -53,9 +53,9 @@ body {
   left: -20%;
   width: 140%;
   height: 65%;
-  background: radial-gradient(ellipse at 25% 40%, rgba(217, 119, 87, 0.16), transparent 55%),
-    radial-gradient(ellipse at 70% 30%, rgba(16, 163, 127, 0.12), transparent 55%),
-    radial-gradient(ellipse at 90% 50%, rgba(155, 140, 255, 0.14), transparent 55%);
+  background: radial-gradient(ellipse at 25% 40%, rgba(217, 119, 87, 0.12), transparent 55%),
+    radial-gradient(ellipse at 70% 30%, rgba(16, 163, 127, 0.09), transparent 55%),
+    radial-gradient(ellipse at 90% 50%, rgba(155, 140, 255, 0.11), transparent 55%);
   pointer-events: none;
   z-index: 0;
 }
@@ -65,13 +65,9 @@ body {
   z-index: 1;
 }
 
-/* 拖拽时极致简化渲染：纯色背景 + 去阴影 + 去动画，消除所有开销 */
+/* 拖拽时简化渲染：亚克力由系统合成，只关掉自身装饰与动画，减少重绘开销 */
 body.dragging #app {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  background: #1b1d28 !important;
   box-shadow: none !important;
-  border: 1px solid rgba(255,255,255,0.06) !important;
 }
 body.dragging #app::before {
   display: none !important;
@@ -147,6 +143,18 @@ body.dragging .app-version.has-update {
 .wc-btn.pinned {
   background: rgba(155, 140, 255, 0.28);
   color: #fff;
+}
+
+/* 清空卡片：第一次点击进入待确认（3 秒），再点一次才执行 */
+.wc-btn.armed {
+  background: rgba(233, 84, 84, 0.85);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(233, 84, 84, 0.55);
+}
+
+.wc-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .wc-btn.muted {
@@ -290,8 +298,8 @@ body.dragging .app-version.has-update {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  padding: 0 14px 4px;
+  gap: 8px;
+  padding: 0 14px 6px;
   overflow: visible;
   min-height: 0;
 }
@@ -312,23 +320,54 @@ body.dragging .app-version.has-update {
 
 .card {
   position: relative;
-  padding: 7px 10px 6px;
-  border-radius: 12px;
+  padding: 9px 11px 8px 13px;
+  border-radius: 14px;
   overflow: hidden;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-left: 3px solid var(--accent);
+  background:
+    linear-gradient(
+      155deg,
+      color-mix(in srgb, var(--accent) 13%, rgba(255, 255, 255, 0.055)) 0%,
+      rgba(255, 255, 255, 0.024) 46%,
+      rgba(255, 255, 255, 0.012) 100%
+    );
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow:
+    0 3px 12px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
   flex-shrink: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* 左侧强调条：悬浮的细光条，比整条实色边框更精致 */
+.card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 30%, transparent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
+  pointer-events: none;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, 0.08));
+  box-shadow:
+    0 5px 16px rgba(0, 0, 0, 0.34),
+    0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 .card-glow {
   position: absolute;
-  top: -50%;
-  right: -25%;
-  width: 60%;
-  height: 160%;
-  background: radial-gradient(circle, var(--accent), transparent 65%);
-  opacity: 0.1;
+  top: -55%;
+  right: -30%;
+  width: 70%;
+  height: 170%;
+  background: radial-gradient(circle, var(--accent), transparent 68%);
+  opacity: 0.16;
   pointer-events: none;
 }
 
@@ -336,7 +375,7 @@ body.dragging .app-version.has-update {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .tool-dot {
@@ -344,7 +383,9 @@ body.dragging .app-version.has-update {
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 6px var(--accent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent),
+    0 0 8px var(--accent);
   flex-shrink: 0;
 }
 
@@ -359,14 +400,32 @@ body.dragging .app-version.has-update {
 .tool-name {
   font-size: 12px;
   font-weight: 600;
-  color: #e6e9f0;
-  line-height: 1.15;
+  color: #e9ecf3;
+  letter-spacing: 0.1px;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.net-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--accent) 55%, #eef1f7);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  vertical-align: 1px;
 }
 
 .tool-model {
   font-size: 10px;
-  color: #7a8194;
-  line-height: 1.15;
+  color: #7f8699;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -375,11 +434,15 @@ body.dragging .app-version.has-update {
 .tool-today {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
   font-weight: 650;
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) 70%, #ffffff);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
   font-variant-numeric: tabular-nums;
-  max-width: 48%;
+  max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -390,25 +453,31 @@ body.dragging .app-version.has-update {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .card-main .metric {
   display: flex;
   align-items: baseline;
   gap: 4px;
+  min-width: 0;
 }
 
 .card-main .tokens {
-  font-size: 22px;
+  font-size: 23px;
   font-weight: 700;
-  color: #f2f4f8;
   line-height: 1.05;
+  letter-spacing: -0.2px;
+  background: linear-gradient(180deg, #ffffff, #c3cadb);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .card-main .unit {
   font-size: 10px;
   color: #7f8698;
+  letter-spacing: 0.2px;
 }
 
 .card-main .cost {
@@ -416,21 +485,23 @@ body.dragging .app-version.has-update {
   font-weight: 700;
   color: var(--accent);
   flex-shrink: 0;
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .bar {
-  height: 3px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.07);
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.065);
   overflow: hidden;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .bar-fill {
   height: 100%;
   width: 0%;
-  border-radius: 3px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 50%, transparent), var(--accent));
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, transparent), var(--accent));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -452,19 +523,19 @@ body.dragging .app-version.has-update {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 1px 6px;
+  gap: 3px;
+  padding: 1px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 10px;
   color: #8e95a6;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  line-height: 1.25;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  line-height: 1.3;
 }
 
 .chip b {
   font-weight: 650;
-  color: #cfd4e0;
+  color: #dde2ee;
   font-variant-numeric: tabular-nums;
 }
 
@@ -585,7 +656,12 @@ body.dragging .app-version.has-update {
   50% { opacity: 0.6; transform: scale(1.3); }
 }
 
-/* ---------- 折叠态：只留标题栏 + 两个大数字 ---------- */
+/* ---------- HUD：极简悬浮条（默认只显示 6.86M · $2.44） ---------- */
+body.compact {
+  height: 26px;
+  overflow: hidden;
+}
+
 body.compact .cards,
 body.compact .statusbar,
 body.compact .empty-banner,
@@ -594,38 +670,174 @@ body.compact .ov-sub {
   display: none !important;
 }
 
+/* 40% 深色半透明 + 1px 极淡描边；模糊底由系统亚克力提供 */
+body.compact #app {
+  width: max-content;
+  height: 26px;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(8, 10, 14, 0.40);
+  box-shadow: none;
+  transition: background 0.15s ease;
+}
+
+body.compact #app:hover {
+  background: rgba(8, 10, 14, 0.52);
+}
+
+body.compact #app::before {
+  display: none;
+}
+
+/* 标题栏在 HUD 里不参与布局：手柄与关闭按钮直接悬浮在胶囊两端 */
 body.compact .titlebar {
-  padding: 8px 12px 2px;
+  display: contents;
+}
+
+body.compact .brand {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  gap: 0;
+}
+
+/* 拖拽手柄：2×3 点阵，hover 才浮现 */
+body.compact .brand-mark {
+  width: 7px;
+  height: 11px;
+  border-radius: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.75) 1.1px, transparent 1.4px) 0 0 / 4px 4px repeat;
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
 
 body.compact .brand-text {
-  font-size: 12px;
-  opacity: 0.85;
+  display: none;
+}
+
+body.compact .win-controls {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  gap: 0;
+  pointer-events: auto;
+}
+
+/* HUD 不显示任何窗口按钮，hover 时只浮现关闭 */
+body.compact .win-controls .wc-btn {
+  display: none;
+}
+
+body.compact .win-controls #btnMin,
+body.compact .win-controls #btnClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+body.compact #app:hover .brand-mark,
+body.compact #app:hover #btnMin,
+body.compact #app:hover #btnClose {
+  opacity: 1;
+}
+
+body.compact #app:hover #btnMin,
+body.compact #app:hover #btnClose {
+  pointer-events: auto;
+}
+
+body.compact #btnMin:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
 }
 
 body.compact .wc-btn {
-  width: 24px;
-  height: 24px;
-  font-size: 11px;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  border-radius: 5px;
 }
 
+body.compact #btnClose {
+  color: #dfe3ec;
+}
+
+body.compact #btnClose:hover {
+  background: rgba(233, 84, 84, 0.85);
+  color: #fff;
+}
+
+/* 单行：6.86M · $2.44，居中且不随 hover 抖动 */
 body.compact .overview {
-  padding: 2px 18px 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 42px 3px;
   gap: 6px;
+  height: 100%;
+  flex-shrink: 0;
 }
 
 body.compact .ov-item {
-  gap: 0;
   position: relative;
-  padding: 4px 0 2px;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  min-width: 0;
+  overflow: visible;
 }
 
-/* 大数字下方极小单位，不抢戏 */
+/* 数字：tabular-nums，白 + 绿纯色区分 */
+body.compact .ov-num {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  max-width: none;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: #f5f7fb;
+  -webkit-text-fill-color: #f5f7fb;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+body.compact .ov-num.ov-cost {
+  background: none;
+  color: #3ddc97;
+  -webkit-text-fill-color: #3ddc97;
+}
+
+/* hover 才浮现的 tokens / cost 提示：绝对定位在数字下方，不改变布局 */
 body.compact .ov-item::after {
-  font-size: 10px;
-  color: #6d7383;
-  letter-spacing: 0.4px;
-  margin-top: 2px;
+  position: absolute;
+  left: 50%;
+  top: 13px;
+  transform: translateX(-50%);
+  font-size: 6.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.3px;
+  color: #9aa1b2;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 
 body.compact .ov-item:first-child::after {
@@ -636,18 +848,18 @@ body.compact .ov-item:last-child::after {
   content: 'cost';
 }
 
-body.compact .ov-num {
-  font-size: 30px;
-  letter-spacing: 0.3px;
-  line-height: 1.05;
+body.compact #app:hover .ov-item::after {
+  opacity: 0.92;
 }
 
+/* 分隔点：一个小圆点 */
 body.compact .ov-divider {
-  margin: 8px 0;
-  opacity: 0.9;
+  width: 2px;
+  height: 2px;
+  align-self: center;
+  margin: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  flex-shrink: 0;
 }
 
-/* 折叠时整块更像一条悬浮胶囊 */
-body.compact #app {
-  border-radius: 16px;
-}

@@ -34,6 +34,26 @@ const TOOL_LABEL: &[(&str, &str)] = &[
     ("teleagent", "TeleAgent"),
     ("qwenwork", "千问办公"),
     ("raccoon", "商汤小浣熊"),
+    ("provider:anthropic", "Anthropic（网络）"),
+    ("provider:openai", "OpenAI（网络）"),
+    ("provider:codex", "Codex（网络）"),
+    ("provider:gemini", "Gemini（网络）"),
+    ("provider:vertex-gemini", "Vertex Gemini（网络）"),
+    ("provider:deepseek", "DeepSeek（网络）"),
+    ("provider:moonshot", "Moonshot（网络）"),
+    ("provider:zhipu", "智谱 GLM（网络）"),
+    ("provider:dashscope", "通义千问（网络）"),
+    ("provider:siliconflow", "硅基流动（网络）"),
+    ("provider:openrouter", "OpenRouter（网络）"),
+    ("provider:groq", "Groq（网络）"),
+    ("provider:mistral", "Mistral（网络）"),
+    ("provider:xai", "xAI（网络）"),
+    ("provider:volcengine-ark", "火山方舟（网络）"),
+    ("provider:baidu-qianfan", "百度千帆（网络）"),
+    ("provider:minimax", "MiniMax（网络）"),
+    ("provider:workbuddy", "WorkBuddy（网络）"),
+    ("provider:wb", "WB（网络）"),
+    ("provider:xingchiapi", "Xingchi API（网络）"),
 ];
 
 fn tool_label(key: &str) -> &str {
@@ -199,8 +219,23 @@ fn parse_args() -> Option<PathBuf> {
     None
 }
 
+fn has_flag(flag: &str) -> bool {
+    std::env::args().skip(1).any(|a| a == flag)
+}
+
 fn main() {
     let csv_path = parse_args();
+
+    // --reset：清空卡片并从现在开始重新记录（不删除本地会话日志，旧历史会备份）。
+    if has_flag("--reset") {
+        match token_record_lib::reset_recording_baseline() {
+            Ok(()) => println!("  已清空卡片并从现在开始记录（本地日志未删除，旧历史已备份）。"),
+            Err(e) => {
+                eprintln!("  重置失败：{}", e);
+                std::process::exit(1);
+            }
+        }
+    }
 
     // 与 GUI 完全同一条链路：采集 → 聚合 → 按日历史合并（终身累计口径）
     let snapshot = token_record_lib::refresh().snapshot;

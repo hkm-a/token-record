@@ -52,16 +52,45 @@ fn save(hist: &History) -> Result<(), String> {
 }
 
 /// 合并当前扫描的 byDay 到历史。
-/// 对每个 (日期, 工具)：磁盘 total >= 已记录 total 时以磁盘为准覆盖，
-/// 否则保留已记录值；历史独有的天与工具原样保留。
+///
+/// 本地工具（claude/codex/pi/...）：磁盘 total >= 已记录 total 时以磁盘为准覆盖，
+/// 否则保留已记录值；历史独有的天与工具原样保留（源清理后仍保留终身累计）。
+///
+/// 网络工具（provider:*）：历史完全以当前 `proxy_usage.jsonl` 扫描结果为准——
+/// 存在则覆盖，不存在则移除。这样当网络事件因“本地日志已覆盖”被去重台账抑制、
+/// 或本地日志稍后才写入（先去重后抑制）时，不会在历史里留下旧的 provider 条目与本地工具双计。
+/// proxy_usage.jsonl 本身是追加式文件，因此网络卡片的终身累计由它保证。
 pub fn merge(hist: &mut History, by_day: &HashMap<String, DayData>, now_ms: i64) {
+    use super::proxy_usage::is_network_tool;
+
+    for (date, entry) in hist.iter_mut() {
+        let live_tools = by_day.get(date).map(|d| &d.tools);
+        let stale: Vec<String> = entry
+            .tools
+            .keys()
+            .filter(|tool| {
+                is_network_tool(tool) && !live_tools.is_some_and(|tools| tools.contains_key(*tool))
+            })
+            .cloned()
+            .collect();
+        for tool in stale {
+            entry.tools.remove(&tool);
+            entry.updated_at = now_ms;
+        }
+    }
+    hist.retain(|date, entry| !entry.tools.is_empty() || by_day.contains_key(date));
+
     for (date, day) in by_day {
         let entry = hist.entry(date.clone()).or_default();
         for (tool, live) in &day.tools {
-            match entry.tools.get(tool) {
-                Some(kept) if kept.total > live.total => {} // 源被部分清理，保留较大值
-                _ => {
-                    entry.tools.insert(tool.clone(), live.clone());
+            if is_network_tool(tool) {
+                entry.tools.insert(tool.clone(), live.clone());
+            } else {
+                match entry.tools.get(tool) {
+                    Some(kept) if kept.total > live.total => {} // 源被部分清理，保留较大值
+                    _ => {
+                        entry.tools.insert(tool.clone(), live.clone());
+                    }
                 }
             }
         }

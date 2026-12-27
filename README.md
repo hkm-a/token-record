@@ -68,6 +68,7 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 | 今日 / 近 7 日 | 总览副行 + 7 日火花条；各工具卡右上角「今日」 |
 | 折叠迷你条 | 「▁」后只保留总 Tokens / 总花费两大数字 |
 | 导出 CSV | `trcli --csv out.csv`（Rust CLI） |
+| 清空并从现在开始记录 | 标题栏「↺」两段确认，或 `trcli --reset`；只写入重置基线 `reset.json`，不删本地会话日志，旧历史备份为 `history.pre-reset-<时间>.json`，之后卡片只展示新增用量 |
 | 系统托盘 | 显示/隐藏、刷新、退出 |
 | 关窗进托盘 | ✕ = 隐藏；退出走托盘 |
 | 折叠偏好记忆 | 折叠/展开状态写入 `%APPDATA%/token-record/prefs.json`，重启后保持 |
@@ -157,6 +158,26 @@ cargo run --bin trcli -- --csv export.csv
 > **v1.7.0+**：新增 TeleAgent 采集，按 `message_id` 去重；免费模型 `deepseek-v4.1-flash-1214-free` 计入 token 但费用为 0。
 
 > **v1.8.0+**：新增千问办公与商汤小浣熊采集；卡片区改为双列网格，保持悬浮窗高度不溢出。
+
+> **清空卡片 / 从现在开始记录**：`trcli --reset`（或标题栏 ↺ 按钮）会把当前各来源的累计值记为基线写入 `%APPDATA%/token-record/reset.json`，备份并清空 `history.json`；不删除任何本地会话日志或 `proxy_usage.jsonl`。之后每次刷新在原始聚合结果上扣除基线，只显示重置后的新增用量（按日聚合来源也能精确计入）。重置前的旧日志若日后被源工具清理，相应新增量可能延迟体现。
+
+---
+
+## 网络层采集代理（tr-proxy，实验性）
+
+独立 crate：[crates/tr-proxy](crates/tr-proxy/README.md)。用本地选择性 MITM 代理从模型 API 的响应里旁路读取 token 用量，不依赖主程序、不参与 Tauri 构建。
+
+- 只解密白名单模型 API 域名；PAC 只把这些域名导向 `127.0.0.1:8787`，其余流量仍走原代理/直连，本代理不在时自动回退。
+- 上游优先走系统已有代理的 CONNECT 隧道，不可用/超时时自动改为直连。
+- 用量按旧 `proxy_usage.jsonl` 行格式追加到 `%APPDATA%\token-record\proxy_usage.jsonl`；主程序刷新时读取该文件，把 `provider:<name>` 映射为独立网络卡片（有数据才显示），并与本地日志采集器按响应/请求 ID 去重（Codex 同日以本地日志优先）。
+- 已被本地日志覆盖的网络记录写入 `proxy-dedupe.txt` 台账，之后即使本地旧日志被清理也不会重新计入；网络卡片历史以 `proxy_usage.jsonl` 的实时扫描为准，避免与本地卡片双计。
+
+```bash
+cargo run --manifest-path crates/tr-proxy/Cargo.toml -- print-ca   # 查看/生成 CA
+cargo run --manifest-path crates/tr-proxy/Cargo.toml -- run        # 前台启动代理
+cargo run --manifest-path crates/tr-proxy/Cargo.toml -- install    # 显式安装：信任 CA + 设置当前用户 PAC
+cargo run --manifest-path crates/tr-proxy/Cargo.toml -- uninstall  # 显式卸载并恢复原 PAC 设置
+```
 
 ---
 

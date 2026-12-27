@@ -671,6 +671,144 @@ fn test_history_merge_multi_tool_same_day() {
 }
 
 #[test]
+fn test_history_merge_network_provider_overwrites_and_removes() {
+    use token_record_lib::core::history;
+    let mut hist = history::History::new();
+    let first = HashMap::from([(
+        "2026-12-24".to_string(),
+        day_data("provider:anthropic", 500, 5.0),
+    )]);
+    history::merge(&mut hist, &first, 1);
+    assert_eq!(hist["2026-12-24"].tools["provider:anthropic"].total, 500);
+
+    // 网络工具历史完全以实时扫描为准：值变小也覆盖（例如部分记录被台账抑制/文件被精简）。
+    let smaller = HashMap::from([(
+        "2026-12-24".to_string(),
+        day_data("provider:anthropic", 200, 2.0),
+    )]);
+    history::merge(&mut hist, &smaller, 2);
+    assert_eq!(hist["2026-12-24"].tools["provider:anthropic"].total, 200);
+
+    // 实时扫描里不再出现该 provider → 从历史移除，避免去重后仍留旧条目双计。
+    let gone = HashMap::from([("2026-12-24".to_string(), day_data("claude", 200, 2.0))]);
+    history::merge(&mut hist, &gone, 3);
+    assert!(!hist["2026-12-24"].tools.contains_key("provider:anthropic"));
+    assert_eq!(hist["2026-12-24"].tools["claude"].total, 200);
+
+    // 仅含被移除 provider 的日期，若实时也无该日期，则整日清理。
+    let mut hist2 = history::History::new();
+    history::merge(
+        &mut hist2,
+        &HashMap::from([(
+            "2026-12-25".to_string(),
+            day_data("provider:openai", 900, 9.0),
+        )]),
+        1,
+    );
+    history::merge(&mut hist2, &HashMap::new(), 2);
+    assert!(!hist2.contains_key("2026-12-25"));
+}
+
+#[test]
+fn test_history_merge_network_dedupe_keeps_local_and_drops_provider_copy() {
+    use token_record_lib::core::history;
+    let mut hist = history::History::new();
+    // 第一轮：只有网络记录（本地日志尚未写入）。
+    history::merge(
+        &mut hist,
+        &HashMap::from([(
+            "2026-12-27".to_string(),
+            day_data("provider:codex", 400, 4.0),
+        )]),
+        1,
+    );
+    // 第二轮：本地 Codex 日志到达，网络记录被同日去重抑制，只剩本地 codex。
+    history::merge(
+        &mut hist,
+        &HashMap::from([("2026-12-27".to_string(), day_data("codex", 400, 4.0))]),
+        2,
+    );
+    assert!(!hist["2026-12-27"].tools.contains_key("provider:codex"));
+    assert_eq!(hist["2026-12-27"].tools["codex"].total, 400);
+
+    // 且本地工具仍保留“较大值不被清理缩水”的旧语义。
+    let shrink = HashMap::from([("2026-12-27".to_string(), day_data("codex", 50, 0.5))]);
+    history::merge(&mut hist, &shrink, 3);
+    assert_eq!(hist["2026-12-27"].tools["codex"].total, 400);
+}
+
+#[test]
+fn test_merge_with_local_dedupes_and_persists_ledger() {
+    use token_record_lib::core::proxy_usage;
+
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = ENV_LOCK.lock().unwrap();
+    let old_env = std::env::var_os("TOKENREC_CONFIG_DIR");
+
+    let dir = std::env::temp_dir().join(format!(
+        "tokenrec-proxy-merge-test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_var("TOKENREC_CONFIG_DIR", &dir);
+
+    let mut usage = std::fs::File::create(dir.join("proxy_usage.jsonl")).unwrap();
+    writeln!(usage, r#"{{"tool":"provider:anthropic","model":"anthropic/claude-sonnet-4-20250514","model_label":"claude-sonnet-4-20250514","input":100,"output":20,"cost":0.01,"day_key":"2026-12-27","dedupe_key":"network:anthropic:msg_abc","timestamp":1798363717677}}"#).unwrap();
+    writeln!(usage, r#"{{"tool":"provider:anthropic","model":"anthropic/claude-sonnet-4-20250514","model_label":"claude-sonnet-4-20250514","input":50,"output":5,"cost":0.005,"day_key":"2026-12-27","dedupe_key":"network:anthropic:msg_other","timestamp":1798363718000}}"#).unwrap();
+    writeln!(usage, r#"{{"tool":"provider:codex","model":"codex/gpt-5","model_label":"gpt-5","input":400,"output":40,"cost":0.02,"day_key":"2026-12-27","dedupe_key":"network:codex:resp_1","timestamp":1798363719000}}"#).unwrap();
+    drop(usage);
+
+    let event = |tool: &str, dedupe_key: &str, day_key: &str| token_record_lib::core::types::TokenEvent {
+        tool: tool.to_string(),
+        model: "m".to_string(),
+        model_label: "m".to_string(),
+        input: 1,
+        output: 1,
+        cache_write: 0,
+        cache_read: 0,
+        cost: 0.0,
+        estimated: false,
+        day_key: day_key.to_string(),
+        dedupe_key: dedupe_key.to_string(),
+        session_id: String::new(),
+        timestamp: 0,
+    };
+
+    let local = vec![
+        event("claude", "claude:msg_abc:req_123", "2026-12-27"),
+        event("codex", "codex:sess:2026-12-27", "2026-12-27"),
+    ];
+    let merged = proxy_usage::merge_with_local(local);
+    let keys: Vec<&str> = merged.iter().map(|e| e.dedupe_key.as_str()).collect();
+    assert_eq!(keys.len(), 3, "keys={:?}", keys);
+    assert!(keys.contains(&"claude:msg_abc:req_123"));
+    assert!(keys.contains(&"codex:sess:2026-12-27"));
+    assert!(keys.contains(&"network:anthropic:msg_other"));
+    assert!(!keys.contains(&"network:anthropic:msg_abc"));
+    assert!(!keys.contains(&"network:codex:resp_1"));
+
+    let ledger = std::fs::read_to_string(dir.join("proxy-dedupe.txt")).unwrap();
+    assert!(ledger.contains("network:anthropic:msg_abc"));
+    assert!(ledger.contains("network:codex:resp_1"));
+    assert!(!ledger.contains("network:anthropic:msg_other"));
+
+    // 本地日志随后被清理：已入台账的网络事件不再冒出来，只有未被抑制的那条保留。
+    let second = proxy_usage::merge_with_local(Vec::new());
+    let keys: Vec<&str> = second.iter().map(|e| e.dedupe_key.as_str()).collect();
+    assert_eq!(keys, vec!["network:anthropic:msg_other"]);
+
+    match old_env {
+        Some(v) => std::env::set_var("TOKENREC_CONFIG_DIR", v),
+        None => std::env::remove_var("TOKENREC_CONFIG_DIR"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn test_history_correct_codex_records_allows_verified_decrease() {
     use token_record_lib::core::history;
     let mut hist = history::History::new();

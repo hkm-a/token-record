@@ -1,0 +1,30 @@
+[package]
+name = "tr-proxy"
+version = "0.1.0"
+edition = "2021"
+description = "Token Record 的本地网络层用量采集代理（选择性 MITM，仅解密模型 API 域名）"
+license = "MIT"
+
+[[bin]]
+name = "trproxy"
+path = "src/main.rs"
+
+[lib]
+name = "tr_proxy"
+path = "src/lib.rs"
+
+[dependencies]
+hudsucker = { version = "0.25.0", default-features = false, features = ["rcgen-ca"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "signal", "sync"] }
+futures-util = "0.3"
+tokio-rustls = "0.26"
+http-body-util = "0.1"
+tower-service = "0.3"
+webpki-roots = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+dirs = "6"
+
+[profile.dev]
+debug = 0

@@ -14,7 +14,11 @@
   let lastSnapshot = null;
   let pollTimer = null;
   let onDataCallback = null;
-  // fitContent 最近一次应用的目标高度（0 表示尚未应用/需要重试）
+  // 展开 / 折叠两种宽度：折叠态只有两个数字，窗口收窄成小胶囊
+  const WIDTH_EXPANDED = 420;
+  const WIDTH_COMPACT = 236;
+  // fitContent 最近一次应用的目标尺寸（0 表示尚未应用/需要重试）
+  let lastFitW = 0;
   let lastFitH = 0;
 
   const feed = () => {
@@ -74,9 +78,14 @@
 
     refreshNow: () => { feed(); },
 
+    // 清空卡片并从现在开始重新记录：后端写入基线扣减（不删本地日志）
+    resetBaseline: () => invoke('reset_baseline'),
+
     togglePin: (pinned) => { appWindow.setAlwaysOnTop(pinned); },
     // 只让后端改 compact 字段，避免前端构造整份 prefs 时覆盖版本号或其它偏好
     setCompact: (compact) => invoke('set_compact', { compact }).catch((e) => console.warn('[tr] setCompact:', e)),
+    // HUD 关闭系统亚克力（避免矩形底纹），展开时恢复
+    setBackdrop: (hud) => invoke('set_backdrop', { hud }).catch((e) => console.warn('[tr] setBackdrop:', e)),
 
     // 窗口高度贴合内容。约束：
     // - 尺寸用 PhysicalSize 直接给物理像素，并按 WebView 的 devicePixelRatio 换算：
@@ -91,17 +100,30 @@
     //   变成折叠/展开时可感知的窗口滞后。
     fitContent: async () => {
       if (document.body.classList.contains('dragging')) return;
+      const compact = document.body.classList.contains('compact');
+      let targetW = WIDTH_EXPANDED;
+      if (compact) {
+        // HUD 宽度跟随单行内容（width: max-content），再夹在合理范围内
+        const app = document.getElementById('app');
+        const natural = app ? Math.ceil(app.getBoundingClientRect().width) : WIDTH_COMPACT;
+        targetW = Math.min(Math.max(natural || WIDTH_COMPACT, 96), 320);
+      }
       const h = document.body.scrollHeight;
-      if (h <= 60) return; // 布局尚未就绪，跳过
-      const targetH = h + 8;
-      if (Math.abs(targetH - lastFitH) <= 1) return;
-      lastFitH = targetH; // 先记账，避免相邻两次调用重复 resize
+      if (h <= 24) return; // 布局尚未就绪，跳过
+      const targetH = h;
+      if (Math.abs(targetW - lastFitW) <= 1 && Math.abs(targetH - lastFitH) <= 1) return;
+      lastFitW = targetW; // 先记账，避免相邻两次调用重复 resize
+      lastFitH = targetH;
       try {
         const dpr = window.devicePixelRatio || 1;
-        await appWindow.setSize(new PhysicalSize(Math.round(420 * dpr), Math.round(targetH * dpr)));
-        await invoke('force_window_resize');
+        await appWindow.setSize(new PhysicalSize(Math.round(targetW * dpr), Math.round(targetH * dpr)));
+        // 与 CSS #app 的圆角保持一致（HUD 13px / 展开 18px），按 DPR 换算成物理像素，
+        // 让窗口区域也是圆角，系统亚克力与阴影不会从圆角外露出矩形。
+        const radius = Math.round((compact ? 13 : 18) * dpr);
+        await invoke('force_window_resize', { radius });
       } catch (e) {
-        lastFitH = 0; // 失败允许下次重试
+        lastFitW = 0; // 失败允许下次重试
+        lastFitH = 0;
         console.warn('[tr] fitContent:', e);
       }
     },

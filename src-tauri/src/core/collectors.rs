@@ -21,7 +21,7 @@ static PARSE_CACHE: LazyLock<Mutex<HashMap<PathBuf, CacheEntry>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// 带缓存的单文件解析：文件未变化时返回缓存副本，否则调用 parse 并回填缓存。
-fn parse_file_cached(path: &Path, parse: fn(&Path) -> Vec<TokenEvent>) -> Vec<TokenEvent> {
+pub(crate) fn parse_file_cached(path: &Path, parse: fn(&Path) -> Vec<TokenEvent>) -> Vec<TokenEvent> {
     let meta = match std::fs::metadata(path) {
         Ok(m) => m,
         Err(_) => return Vec::new(),

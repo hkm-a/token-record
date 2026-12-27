@@ -5,3 +5,5 @@ pub mod pricing;
 pub mod sources;
 pub mod aggregator;
 pub mod history;
+pub mod proxy_usage;
+pub mod reset;
