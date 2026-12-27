@@ -23,6 +23,7 @@ fn collect_raw_events() -> Vec<core::types::TokenEvent> {
     events.extend(collectors::collect_teleagent_events());
     events.extend(collectors::collect_qwenwork_events());
     events.extend(collectors::collect_raccoon_events());
+    events.extend(collectors::collect_freecode_events());
     // 网络层采集（trproxy -> proxy_usage.jsonl）：与本地日志重叠的部分按 ID / 日期去重后再并入。
     core::proxy_usage::merge_with_local(events)
 }

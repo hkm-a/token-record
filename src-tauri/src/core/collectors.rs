@@ -902,6 +902,139 @@ pub fn parse_qwenwork_db(path: &Path) -> Vec<TokenEvent> {
 }
 
 // ═══════════════════════════════════════════════════════
+// Freecode 采集器
+// 数据来源：~/.freecode/native/data/opencode/opencode.db（只读打开）
+// Freecode 的推理 POST 由桌面主进程直连上游，不经过系统代理与 trproxy，
+// 网络层抓不到，因此改读其内置引擎（opencode）的 SQLite：
+//   新版：session_message 表，type='assistant' 的行 data 为 JSON；
+//   旧版：message 表，data.role='assistant'。
+// data.tokens：{ input, output, reasoning, cache: { read, write } }
+// data.model：{ providerID: "freecode", id: "free" }，时间在 data.time.created。
+// ═══════════════════════════════════════════════════════
+
+pub fn freecode_root() -> PathBuf {
+    if let Ok(p) = std::env::var("TOKENREC_FREECODE_DIR") {
+        if !p.trim().is_empty() {
+            return PathBuf::from(p);
+        }
+    }
+    home_dir()
+        .join(".freecode")
+        .join("native")
+        .join("data")
+        .join("opencode")
+}
+
+pub fn collect_freecode_events() -> Vec<TokenEvent> {
+    let db = freecode_root().join("opencode.db");
+    if !db.is_file() {
+        return Vec::new();
+    }
+    parse_freecode_db(&db)
+}
+
+fn load_freecode_rows(
+    conn: &rusqlite::Connection,
+    new_schema: bool,
+) -> Option<Vec<(String, String, i64, String)>> {
+    let sql = if new_schema {
+        "SELECT id, session_id, time_created, data FROM session_message WHERE type = 'assistant'"
+    } else {
+        "SELECT id, session_id, time_created, data FROM message WHERE data LIKE '%\"role\":\"assistant\"%'"
+    };
+    let mut stmt = conn.prepare(sql).ok()?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0).unwrap_or_default(),
+            row.get::<_, String>(1).unwrap_or_default(),
+            row.get::<_, i64>(2).unwrap_or(0),
+            row.get::<_, String>(3).unwrap_or_default(),
+        ))
+    }).ok()?;
+    let mut out = Vec::new();
+    for (id, session_id, time_created, data) in rows.flatten() {
+        out.push((id, session_id, time_created, data));
+    }
+    Some(out)
+}
+
+pub fn parse_freecode_db(path: &Path) -> Vec<TokenEvent> {
+    use rusqlite::{Connection, OpenFlags};
+
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = match Connection::open_with_flags(path, flags) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
+    // 优先新表 session_message；表不存在时回退旧版 message 表。
+    let (rows, legacy) = match load_freecode_rows(&conn, true) {
+        Some(r) => (r, false),
+        None => match load_freecode_rows(&conn, false) {
+            Some(r) => (r, true),
+            None => return Vec::new(),
+        },
+    };
+
+    let mut events: Vec<TokenEvent> = Vec::new();
+    for (id, session_id, time_created, data_str) in rows {
+        let data: serde_json::Value = match serde_json::from_str(&data_str) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        if legacy && data.get("role").and_then(|v| v.as_str()) != Some("assistant") {
+            continue;
+        }
+        let tokens = match data.get("tokens") {
+            Some(t) => t,
+            None => continue,
+        };
+        let input = json_u64(tokens, "input");
+        let output = json_u64(tokens, "output") + json_u64(tokens, "reasoning");
+        let cache = tokens.get("cache");
+        let cache_write = cache.map(|c| json_u64(c, "write")).unwrap_or(0);
+        let cache_read = cache.map(|c| json_u64(c, "read")).unwrap_or(0);
+        if input == 0 && output == 0 && cache_write == 0 && cache_read == 0 {
+            continue;
+        }
+        let model_obj = data.get("model");
+        let raw_model = model_obj
+            .and_then(|m| m.get("id"))
+            .and_then(|v| v.as_str())
+            .or_else(|| data.get("modelID").and_then(|v| v.as_str()))
+            .filter(|s| !s.is_empty())
+            .unwrap_or("unknown");
+        // 加前缀避免 "free" 这类通用名与其他来源的模型名在价目表里互相命中
+        let model = format!("freecode-{}", raw_model);
+        let ts = data
+            .get("time")
+            .and_then(|t| t.get("created"))
+            .and_then(|v| v.as_i64())
+            .unwrap_or(time_created);
+        let cost = super::pricing::calc_cost(input, output, cache_write, cache_read, &model);
+        let estimated = super::pricing::is_estimated(&model);
+
+        events.push(TokenEvent {
+            tool: "freecode".to_string(),
+            model,
+            model_label: String::new(),
+            input,
+            output,
+            cache_write,
+            cache_read,
+            cost,
+            estimated,
+            day_key: local_day_key(ts),
+            dedupe_key: format!("freecode:{}", id),
+            session_id,
+            timestamp: ts,
+        });
+    }
+
+    events.sort_by_key(|e| e.timestamp);
+    events
+}
+
+// ═══════════════════════════════════════════════════════
 // 商汤小浣熊（RaccoonWork）采集器
 // 数据来源：~/.office-raccoon/agent/sessions/*/session.jsonl
 // request/header 的 data.header.config.model 给出当前模型；

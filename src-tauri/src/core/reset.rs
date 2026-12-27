@@ -340,26 +340,29 @@ mod tests {
 
     #[test]
     fn apply_subtracts_baseline_and_keeps_only_new_usage() {
+        // “今天”取本地当前日期，避免跨天后 period.today 断言失效
+        let today_key = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let old_day = "2000-01-01";
         let old = vec![
-            ev("claude", "claude-sonnet", "claude:m1:r1", "s_old", "2026-12-27", 1000, 100, 20, 0.5),
-            ev("codex", "gpt-5", "codex:s1:2026-12-27", "s1", "2026-12-27", 1000, 200, 40, 1.0),
-            ev("claude", "claude-sonnet", "claude:m0:r0", "s_pruned", "2026-12-26", 500, 999, 1, 9.0),
+            ev("claude", "claude-sonnet", "claude:m1:r1", "s_old", &today_key, 1000, 100, 20, 0.5),
+            ev("codex", "gpt-5", "codex:s1:today", "s1", &today_key, 1000, 200, 40, 1.0),
+            ev("claude", "claude-sonnet", "claude:m0:r0", "s_pruned", old_day, 500, 999, 1, 9.0),
         ];
         let old_snap = aggregator::aggregate(&old);
         let baseline = Baseline::from_snapshot(&old_snap, &old);
 
-        // 重置后：Claude 新增一条新会话消息，Codex 同会话同一天继续增长，另加昨天的历史（不应计入）
+        // 重置后：Claude 新增一条新会话消息，Codex 同会话同一天继续增长，另加旧日期的历史（不应计入）
         let later = vec![
-            ev("claude", "claude-sonnet", "claude:m1:r1", "s_old", "2026-12-27", 1000, 100, 20, 0.5),
-            ev("claude", "claude-opus", "claude:m2:r2", "s_new", "2026-12-27", 2000, 30, 10, 0.2),
-            ev("codex", "gpt-5", "codex:s1:2026-12-27", "s1", "2026-12-27", 2000, 250, 50, 1.25),
-            ev("claude", "claude-sonnet", "claude:m0:r0", "s_pruned", "2026-12-26", 500, 999, 1, 9.0),
+            ev("claude", "claude-sonnet", "claude:m1:r1", "s_old", &today_key, 1000, 100, 20, 0.5),
+            ev("claude", "claude-opus", "claude:m2:r2", "s_new", &today_key, 2000, 30, 10, 0.2),
+            ev("codex", "gpt-5", "codex:s1:today", "s1", &today_key, 2000, 250, 50, 1.25),
+            ev("claude", "claude-sonnet", "claude:m0:r0", "s_pruned", old_day, 500, 999, 1, 9.0),
         ];
         let mut snap = aggregator::aggregate(&later);
         apply(&mut snap, &baseline, &later);
 
-        assert!(!snap.by_day.contains_key("2026-12-26"), "重置前的旧日期必须归零移除");
-        let today = &snap.by_day["2026-12-27"];
+        assert!(!snap.by_day.contains_key(old_day), "重置前的旧日期必须归零移除");
+        let today = &snap.by_day[&today_key];
         assert_eq!(today.tools["claude"].input, 30);
         assert_eq!(today.tools["claude"].output, 10);
         assert!((today.tools["claude"].cost - 0.2).abs() < 1e-9);

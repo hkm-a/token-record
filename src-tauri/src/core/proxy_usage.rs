@@ -209,6 +209,8 @@ fn event_total(event: &TokenEvent) -> u64 {
 /// 1. 网络事件的响应/请求 ID 命中本地 Claude Code / Pi / TeleAgent 记录 → 抑制网络事件；
 /// 2. `provider:codex` 与本地 `codex` 在同一天都有记录 → 抑制该日的网络 codex 事件
 ///    （Codex 本地日志按会话/按日聚合，无法逐请求比对，但流量来源同一客户端）。
+/// 3. `provider:freecode` 与本地 `freecode` 在同一天都有记录 → 抑制该日的网络
+///    freecode 事件（本地库覆盖全部引擎调用，网络层只能零星抓到 GET/回退请求）。
 ///
 /// 抑制结果会写入持久台账：即使以后本地旧日志被清理，这些网络事件也不会重新冒出来，
 /// 而本地历史已由 history.json 保留，因此不会双计。
@@ -219,10 +221,16 @@ pub fn arbitrate(local: &[TokenEvent], proxy: Vec<TokenEvent>) -> (Vec<TokenEven
 
     let mut local_ids: HashSet<String> = HashSet::new();
     let mut local_codex_days: HashSet<String> = HashSet::new();
+    let mut local_freecode_days: HashSet<String> = HashSet::new();
     for event in local {
         collect_local_match_ids(event, &mut local_ids);
-        if event.tool == "codex" && event_total(event) > 0 && !event.day_key.is_empty() {
+        if event_total(event) == 0 || event.day_key.is_empty() {
+            continue;
+        }
+        if event.tool == "codex" {
             local_codex_days.insert(event.day_key.clone());
+        } else if event.tool == "freecode" {
+            local_freecode_days.insert(event.day_key.clone());
         }
     }
 
@@ -233,7 +241,9 @@ pub fn arbitrate(local: &[TokenEvent], proxy: Vec<TokenEvent>) -> (Vec<TokenEven
             network_response_id(&event).is_some_and(|id| local_ids.contains(id));
         let matched_codex_day =
             event.tool == "provider:codex" && local_codex_days.contains(&event.day_key);
-        if matched_id || matched_codex_day {
+        let matched_freecode_day =
+            event.tool == "provider:freecode" && local_freecode_days.contains(&event.day_key);
+        if matched_id || matched_codex_day || matched_freecode_day {
             suppressed.push(event.dedupe_key);
         } else {
             kept.push(event);
@@ -441,6 +451,20 @@ mod tests {
         let (kept, suppressed) = arbitrate(&[], proxy);
         assert_eq!(kept.len(), 3);
         assert!(suppressed.is_empty());
+    }
+
+    #[test]
+    fn arbitrates_freecode_by_day_only() {
+        let local = vec![ev("freecode", "freecode:msg_local", "2026-12-28", 400, 30)];
+        let proxy = vec![
+            ev("provider:freecode", "network:freecode:msg_net_1", "2026-12-28", 400, 30),
+            ev("provider:freecode", "network:freecode:msg_net_2", "2026-12-27", 300, 20),
+            ev("provider:openai", "network:openai:resp_3", "2026-12-28", 100, 10),
+        ];
+        let (kept, suppressed) = arbitrate(&local, proxy);
+        let kept_keys: Vec<&str> = kept.iter().map(|e| e.dedupe_key.as_str()).collect();
+        assert_eq!(kept_keys, vec!["network:freecode:msg_net_2", "network:openai:resp_3"]);
+        assert_eq!(suppressed, vec!["network:freecode:msg_net_1".to_string()]);
     }
 
     #[test]

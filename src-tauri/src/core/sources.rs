@@ -1,5 +1,5 @@
 use super::collectors::{
-    home_dir, list_jsonl_files_recursive, list_raccoon_sessions, list_teleagent_logs,
+    freecode_root, home_dir, list_jsonl_files_recursive, list_raccoon_sessions, list_teleagent_logs,
     qwenwork_root, raccoon_root, teleagent_root,
 };
 use super::types::{SourceInfo, SourcesResult};
@@ -11,6 +11,7 @@ enum ProbeKind {
     TeleagentLogs,
     QwenWorkDb,
     RaccoonSessions,
+    FreecodeDb,
 }
 
 impl ProbeKind {
@@ -22,6 +23,9 @@ impl ProbeKind {
                 if root.join("qwenwork.db").is_file() { 1 } else { 0 }
             }
             ProbeKind::RaccoonSessions => list_raccoon_sessions(root).len() as u64,
+            ProbeKind::FreecodeDb => {
+                if root.join("opencode.db").is_file() { 1 } else { 0 }
+            }
         }
     }
 }
@@ -91,6 +95,14 @@ const PROBES: &[ProbeDef] = &[
         hint: "~/.office-raccoon/agent/sessions/*/session.jsonl",
         how: "使用商汤小浣熊产生对话后会出现用量",
         kind: ProbeKind::RaccoonSessions,
+    },
+    ProbeDef {
+        key: "freecode",
+        label: "Freecode",
+        root: freecode_root,
+        hint: "~/.freecode/native/data/opencode/opencode.db",
+        how: "使用 Freecode 产生对话后会出现用量",
+        kind: ProbeKind::FreecodeDb,
     },
 ];
 

@@ -553,6 +553,81 @@ fn test_qwenwork_db_parses_message_tokens() {
 }
 
 #[test]
+fn test_freecode_db_parses_session_message_tokens() {
+    let dir = std::env::temp_dir().join(format!("tokenrec-freecode-test-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let db = dir.join("opencode.db");
+    let _ = std::fs::remove_file(&db);
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT);
+             CREATE TABLE session_part (message_id TEXT, ordinal INTEGER, type TEXT, data TEXT);",
+        )
+        .unwrap();
+        let insert = "INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+        conn.execute(insert, rusqlite::params!["msg_a", "ses_1", "assistant", 10i64, 1798390600956i64, 1798390620977i64,
+            r#"{"time":{"created":1798390600956},"agent":"build","model":{"id":"free","providerID":"freecode","variant":"default"},"content":[],"finish":"tool-calls","cost":0,"tokens":{"input":48785,"output":1300,"reasoning":23,"cache":{"read":0,"write":0}}}"#]).unwrap();
+        conn.execute(insert, rusqlite::params!["msg_user", "ses_1", "user", 9i64, 1798390600000i64, 1798390600000i64,
+            r#"{"time":{"created":1798390600000},"model":{"id":"free","providerID":"freecode"}}"#]).unwrap();
+        conn.execute(insert, rusqlite::params!["msg_compaction", "ses_1", "compaction", 11i64, 1798390690000i64, 1798390691000i64,
+            r#"{"time":{"created":1798390690000},"model":{"id":"free","providerID":"freecode"},"tokens":{"input":100,"output":10}}"#]).unwrap();
+        conn.execute(insert, rusqlite::params!["msg_zero", "ses_1", "assistant", 12i64, 1798390700000i64, 1798390701000i64,
+            r#"{"time":{"created":1798390700000},"model":{"id":"free","providerID":"freecode"},"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}}}"#]).unwrap();
+        conn.execute(insert, rusqlite::params!["msg_notokens", "ses_1", "assistant", 13i64, 1798390710000i64, 1798390711000i64,
+            r#"{"time":{"created":1798390710000},"model":{"id":"free","providerID":"freecode"}}"#]).unwrap();
+    }
+
+    let events = collectors::parse_freecode_db(&db);
+    assert_eq!(events.len(), 1, "只保留有 token 的 assistant 消息");
+    let e = &events[0];
+    assert_eq!(e.tool, "freecode");
+    assert_eq!(e.model, "freecode-free");
+    assert_eq!(e.input, 48785);
+    assert_eq!(e.output, 1323, "推理 token 计入输出");
+    assert_eq!(e.cache_write, 0);
+    assert_eq!(e.cache_read, 0);
+    assert_eq!(e.session_id, "ses_1");
+    assert_eq!(e.dedupe_key, "freecode:msg_a");
+    assert_eq!(e.timestamp, 1798390600956);
+    assert_eq!(e.cost, pricing::calc_cost(48785, 1323, 0, 0, "freecode-free"));
+    assert!(e.estimated);
+    assert!(e.day_key.starts_with("2026-12-"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_freecode_db_falls_back_to_legacy_message_table() {
+    let dir = std::env::temp_dir().join(format!("tokenrec-freecode-legacy-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let db = dir.join("opencode.db");
+    let _ = std::fs::remove_file(&db);
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT);",
+        )
+        .unwrap();
+        let insert = "INSERT INTO message (id, session_id, time_created, data) VALUES (?1, ?2, ?3, ?4)";
+        conn.execute(insert, rusqlite::params!["msg_old", "ses_old", 1798000000000i64,
+            r#"{"role":"assistant","modelID":"free","providerID":"freecode","time":{"created":1798000000000},"tokens":{"input":1000,"output":50,"reasoning":5,"cache":{"read":20,"write":10}}}"#]).unwrap();
+        conn.execute(insert, rusqlite::params!["msg_old_user", "ses_old", 1798000000001i64,
+            r#"{"role":"user","modelID":"free"}"#]).unwrap();
+    }
+    let events = collectors::parse_freecode_db(&db);
+    assert_eq!(events.len(), 1);
+    let e = &events[0];
+    assert_eq!(e.tool, "freecode");
+    assert_eq!(e.model, "freecode-free");
+    assert_eq!(e.input, 1000);
+    assert_eq!(e.output, 55);
+    assert_eq!(e.cache_write, 10);
+    assert_eq!(e.cache_read, 20);
+    assert_eq!(e.dedupe_key, "freecode:msg_old");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn test_qwenwork_pricing_matches_recorded_billing() {
     assert_eq!(pricing::match_model("qwenwork-deepseek-flash"), "qwenwork-deepseek-flash");
     let cost = pricing::calc_cost(1_000_000, 1_000_000, 0, 1_000_000, "qwenwork-deepseek-flash");

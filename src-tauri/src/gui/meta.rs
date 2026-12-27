@@ -7,7 +7,7 @@ pub struct ToolMeta {
     pub accent: u32,
 }
 
-pub const TOOLS: [ToolMeta; 7] = [
+pub const TOOLS: [ToolMeta; 8] = [
     ToolMeta { key: "claude", name: "Claude Code", accent: 0xD97757 },
     ToolMeta { key: "codex", name: "Codex", accent: 0x10A37F },
     ToolMeta { key: "pi", name: "Pi", accent: 0x5EBDCF },
@@ -15,6 +15,7 @@ pub const TOOLS: [ToolMeta; 7] = [
     ToolMeta { key: "teleagent", name: "TeleAgent", accent: 0x4D6BFE },
     ToolMeta { key: "qwenwork", name: "千问办公", accent: 0x5B7CFA },
     ToolMeta { key: "raccoon", name: "商汤小浣熊", accent: 0xFF7A45 },
+    ToolMeta { key: "freecode", name: "Freecode", accent: 0x22C55E },
 ];
 
 pub const NETWORK_PROVIDERS: [ToolMeta; 21] = [

@@ -34,6 +34,7 @@ const TOOL_LABEL: &[(&str, &str)] = &[
     ("teleagent", "TeleAgent"),
     ("qwenwork", "千问办公"),
     ("raccoon", "商汤小浣熊"),
+    ("freecode", "Freecode"),
     ("provider:anthropic", "Anthropic（网络）"),
     ("provider:openai", "OpenAI（网络）"),
     ("provider:codex", "Codex（网络）"),

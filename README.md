@@ -87,12 +87,13 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 | TeleAgent | `~/.local/share/TeleAgent/users/*/log/ais-*.log` | `[usage_enqueue]`（TeleAgent 3.3.0+） |
 | 千问办公 | `~/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db` | `message` 表 `tokens`（只读） |
 | 商汤小浣熊 | `~/.office-raccoon/agent/sessions/*/session.jsonl` | `assistant/message.usage` |
+| Freecode | `~/.freecode/native/data/opencode/opencode.db` | `session_message` 表 assistant 行 `tokens`（只读；旧版回退 `message` 表） |
 
-可用环境变量覆盖根目录：`TOKENREC_CLAUDE_DIR` / `TOKENREC_CODEX_DIR` / `TOKENREC_PI_DIR` / `TOKENREC_GROK_DIR` / `TOKENREC_TELEAGENT_DIR` / `TOKENREC_QWENWORK_DIR`（内含 `qwenwork.db`）/ `TOKENREC_RACCOON_DIR`。
+可用环境变量覆盖根目录：`TOKENREC_CLAUDE_DIR` / `TOKENREC_CODEX_DIR` / `TOKENREC_PI_DIR` / `TOKENREC_GROK_DIR` / `TOKENREC_TELEAGENT_DIR` / `TOKENREC_QWENWORK_DIR`（内含 `qwenwork.db`）/ `TOKENREC_RACCOON_DIR` / `TOKENREC_FREECODE_DIR`（内含 `opencode.db`）。
 
 TeleAgent 仅 3.3.0+ 版本在日志中记录 token 数；同一条消息在重启/重试时会重复写入日志，统计时按 `message_id` 去重并保留最早时间。
 
-千问办公以只读方式打开 `qwenwork.db`，按消息 ID 统计主对话（`deepseek-flash` / `flash` / `pro`），不读取云端账单，也不含小模型安全审查日志。商汤小浣熊的内部模型（`raccoon-*` / `sn-*`）无公开单价，费用按默认估算费率标注。
+千问办公以只读方式打开 `qwenwork.db`，按消息 ID 统计主对话（`deepseek-flash` / `flash` / `pro`），不读取云端账单，也不含小模型安全审查日志。商汤小浣熊的内部模型（`raccoon-*` / `sn-*`）无公开单价，费用按默认估算费率标注。Freecode 的推理请求由桌面主进程直连上游、不经过系统代理，因此改为只读其内置引擎库 `opencode.db`，按 assistant 消息统计；`freecode-*` 暂无公开单价，同样按默认估算费率标注，网络卡片若抓到零星同名记录则按日与本地去重、不双计。
 
 桌面上的 TRAE CN、豆包工作、PhanthyWork 暂未纳入：它们把用量保存在服务端或应用私有库里，本地没有可读的 token 记录。
 
