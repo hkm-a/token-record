@@ -5,8 +5,8 @@
 ### 变更
 
 - **界面层重写为原生 egui/eframe**：窗口、绘制、托盘与系统集成不再使用 Tauri v2 / WebView2，改为 `egui 0.38 + eframe 0.38`（glow/OpenGL 后端），以单个 `token-record.exe` 绿色分发，不再需要 NSIS 安装包、Node 前端或 WebView2 运行时。核心采集、聚合、`proxy_usage` 去重、历史合并、基线重置、价目表与 `trcli` 保持原 Rust 实现不变。
-- **HUD 迷你条**：默认单行 `6.86M · $2.44`（等宽数字、白 + 绿）；背景全透明或 40% 深色半透明、无边框/1px 极淡描边，无标题与窗口按钮；悬停才显示拖拽手柄、关闭按钮与 tokens/cost 提示；总高 26px。HUD 关闭系统亚克力，展开态保留亚克力毛玻璃；整窗圆角裁剪（HUD 13px / 展开 18px，按 DPR 换算），无矩形底纹与阴影。
-- **托盘**：左键单击切换显示/隐藏、右键弹出菜单；菜单为「显示/隐藏、刷新、展开/折叠为 HUD、退出」。HUD 默认不常驻展开按钮，托盘项是回到完整面板的入口。
+- **HUD 迷你条**：默认单行 `6.86M · $2.44`（等宽数字、白 + 绿）；背景全透明或 40% 深色半透明、无边框/1px 极淡描边，无标题与窗口按钮；悬停才显示拖拽手柄、展开按钮（tooltip「展开面板」，点击切回完整面板并写回 `compact:false`）、关闭按钮与 tokens/cost 提示，不悬停时没有任何按钮；总高 26px，左右留白 47px 以容下两个悬停按钮。HUD 关闭系统亚克力，展开态保留亚克力毛玻璃；整窗圆角裁剪（HUD 13px / 展开 18px，按 DPR 换算），无矩形底纹与阴影。
+- **托盘**：左键单击切换显示/隐藏、右键弹出菜单；菜单为「显示/隐藏、刷新、展开/折叠为 HUD、退出」。托盘项与 HUD 悬停展开按钮都能回到完整面板。
 - **窗口交互**：标题栏拖拽移动、置顶与静音状态写入配置目录 `ui.json`；关闭按钮隐藏到托盘；折叠偏好继续写入 `prefs.json`。
 - **更新提示**：读取仓库 `public/latest.json` 与当前版本比较；新版金色脉冲并点击打开下载页，手动点击版本号显示「检查中… / 已最新 / 检查失败」；不再由 updater 静默安装重启。
 - **移除旧前端**：删除 `src/`（renderer / JS 核心 / JS 价目表）、`test/`、`package.json`、`package-lock.json`、`.npmrc`、Tauri 配置（`build.rs`、`tauri.conf.json`、`capabilities/`、`gen/`）及 Electron 时期的快捷方式/图标脚本文本；发布工作流改为 `cargo test` + `cargo build --release` 并上传 `token-record.exe`。
@@ -14,7 +14,7 @@
 ### 验证
 
 - `cargo test --manifest-path src-tauri/Cargo.toml`：lib 9、bin 3、core_tests 39、json_check 1、refresh_bench 1 全部通过；`cargo test --manifest-path crates/tr-proxy/Cargo.toml` 25 项通过。
-- 实机验证（`TOKENREC_CONFIG_DIR` 指向临时配置目录，真实配置未改动）：展开态 420×262 与 HUD 180×26 渲染正常；HUD 悬停手柄/关闭按钮/提示、关闭隐藏且进程存活；托盘左键切换、菜单命令「显示/隐藏」「展开/折叠为 HUD」生效；折叠/展开写回 `prefs.json`；置顶切换窗口扩展样式、静音写入 `ui.json`；清空两段确认后写入 `reset.json` 并显示空态横幅；标题栏拖拽移动；版本点击显示「已最新」；暗色 tooltip 正常。
+- 实机验证（`TOKENREC_CONFIG_DIR` 指向临时配置目录，真实配置未改动）：展开态 420×262 与 HUD 190×26 渲染正常；HUD 悬停手柄/展开按钮（点击后切换为 420×262 并写回 `compact:false`）/关闭按钮/提示、关闭隐藏且进程存活；托盘左键切换、菜单命令「显示/隐藏」「展开/折叠为 HUD」生效；折叠/展开写回 `prefs.json`；置顶切换窗口扩展样式、静音写入 `ui.json`；清空两段确认后写入 `reset.json` 并显示空态横幅；标题栏拖拽移动；版本点击显示「已最新」；暗色 tooltip 正常。
 - 内存：本机 eframe/glow 空窗口基线约 WS 192MB / Priv 183MB（AMD 驱动映射为主）；本应用约 WS 220–260MB / Priv 226–250MB，其中约 38MB 为两份微软雅黑字体。
 
 ## 1.8.0 — 2026-12-23

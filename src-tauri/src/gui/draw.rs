@@ -251,6 +251,22 @@ fn icon_fold(p: &egui::Painter, c: Pos2, k: f32, color: Color32) {
     );
 }
 
+fn icon_expand(p: &egui::Painter, c: Pos2, k: f32, color: Color32) {
+    // icon_fold 的上下镜像：向上的尖角 + 顶部横线
+    p.line(
+        vec![
+            pos2(c.x - 3.4 * k, c.y + 3.4 * k),
+            pos2(c.x, c.y),
+            pos2(c.x + 3.4 * k, c.y + 3.4 * k),
+        ],
+        Stroke::new(1.6 * k, color),
+    );
+    p.line_segment(
+        [pos2(c.x - 5.0 * k, c.y - 4.0 * k), pos2(c.x + 5.0 * k, c.y - 4.0 * k)],
+        Stroke::new(1.8 * k, color),
+    );
+}
+
 fn icon_pin(p: &egui::Painter, c: Pos2, k: f32, color: Color32) {
     p.circle_filled(pos2(c.x, c.y - 3.6 * k), 3.1 * k, color);
     p.add(Shape::convex_polygon(
@@ -399,7 +415,8 @@ fn hud(ui: &mut egui::Ui, d: &DrawCtx<'_>, actions: &mut Vec<Action>) -> Vec2 {
     let w_tok = tok_g.size().x;
     let w_cost = cost_g.size().x;
     let content_w = w_tok + 14.0 + w_cost;
-    let w = (42.0 + content_w + 42.0).clamp(96.0, 320.0);
+    // 左右留白 47：右侧要容下 hover 时的展开 + 关闭两个按钮，且不与数字相贴
+    let w = (47.0 + content_w + 47.0).clamp(96.0, 320.0);
     let h = 26.0;
     let full = Rect::from_min_size(o, vec2(w, h));
 
@@ -457,6 +474,25 @@ fn hud(ui: &mut egui::Ui, d: &DrawCtx<'_>, actions: &mut Vec<Action>) -> Vec2 {
             }
         }
     }
+
+    // 展开按钮（仅 hover 时可见，位于关闭按钮左侧）
+    let eb = Rect::from_min_size(pos2(o.x + w - 43.0, o.y + 4.0), vec2(18.0, 18.0));
+    let eb_res = ui.interact(eb, Id::unique("tr_hud_expand"), Sense::click());
+    let eb_hover = eb_res.hovered();
+    if eb_hover {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        p.rect_filled(eb, CornerRadius::same(5), white(0.16));
+    }
+    let eb_col = if eb_hover {
+        white(1.0)
+    } else {
+        with_a(rgb(0xdf, 0xe3, 0xec), t)
+    };
+    icon_expand(&p, eb.center(), 1.0, eb_col);
+    if eb_res.clicked() {
+        actions.push(Action::ToggleCompact);
+    }
+    let _ = eb_res.on_hover_text("展开面板");
 
     // 关闭按钮（仅 hover 时可见）
     let cb = Rect::from_min_size(pos2(o.x + w - 21.0, o.y + 4.0), vec2(18.0, 18.0));
