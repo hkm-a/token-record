@@ -8,7 +8,7 @@ default-run = "token-record"
 
 [lib]
 name = "token_record_lib"
-crate-type = ["lib", "cdylib", "staticlib"]
+crate-type = ["lib"]
 
 [[bin]]
 name = "token-record"
@@ -21,14 +21,9 @@ path = "src/bin/cli.rs"
 
 [features]
 default = ["gui"]
-gui = ["tauri", "tauri-plugin-updater"]
-
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
+gui = ["dep:eframe", "dep:egui", "dep:tray-icon", "dep:png", "dep:raw-window-handle"]
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"], optional = true }
-tauri-plugin-updater = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
@@ -37,6 +32,11 @@ tokio = { version = "1", features = ["full"] }
 dirs = "6"
 csv = "1.3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+eframe = { version = "0.38", optional = true, default-features = false, features = ["default_fonts", "glow"] }
+egui = { version = "0.38", optional = true }
+tray-icon = { version = "0.29", optional = true }
+png = { version = "0.17", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Diagnostics_Debug"] }

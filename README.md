@@ -12,9 +12,9 @@
   <a href="https://github.com/hkm-a/token-record/releases">
     <img src="https://img.shields.io/github/downloads/hkm-a/token-record/total?style=flat-square&label=下载&color=d97757" alt="下载">
   </a>
-  <img src="https://img.shields.io/badge/语言-Rust_+_JS-10a37f?style=flat-square" alt="语言">
+  <img src="https://img.shields.io/badge/语言-Rust-10a37f?style=flat-square" alt="语言">
   <img src="https://img.shields.io/badge/平台-Windows-blueviolet?style=flat-square" alt="平台">
-  <img src="https://img.shields.io/badge/体积-3.8_MB-76a7e8?style=flat-square" alt="体积">
+  <img src="https://img.shields.io/badge/体积-11.4_MB-76a7e8?style=flat-square" alt="体积">
 </p>
 
 ---
@@ -33,22 +33,20 @@
 
 ## 30 秒上手
 
-1. 从 [Releases](https://github.com/hkm-a/token-record/releases) 下载 `*-setup.exe` 安装包并运行
-2. 安装后启动 → 悬浮窗 + 系统托盘图标
+1. 从 [Releases](https://github.com/hkm-a/token-record/releases) 下载 `token-record.exe` 并运行（单文件绿色版，无需安装 Node / WebView2）
+2. 启动后 → 悬浮窗（或 HUD 迷你条）+ 系统托盘图标
 3. 若七源皆空：先用过对应 AI 工具产生本地记录后再看
 
 开发模式（需要 Rust 工具链与 MSVC C++ 构建工具）：
 
 ```bash
-npm ci
-npm test                 # 核心逻辑单元测试（JS）
-npm run tauri dev        # 开发模式启动悬浮窗
-npm run tauri:build      # 构建 Windows 安装包 → src-tauri/target/release/bundle/nsis/
+cargo run --manifest-path src-tauri/Cargo.toml --bin token-record          # 开发模式启动悬浮窗
+cargo build --release --manifest-path src-tauri/Cargo.toml --bin token-record  # 构建 → src-tauri/target/release/token-record.exe
 
-cd src-tauri
-cargo test               # Rust 后端测试
-cargo run --bin trcli    # 终端汇总（含数据源状态）
-cargo run --bin trcli -- --csv export.csv
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust 测试（核心 + CLI + GUI 编译）
+cargo test --manifest-path crates/tr-proxy/Cargo.toml  # 网络代理 crate 测试
+cargo run --manifest-path src-tauri/Cargo.toml --bin trcli    # 终端汇总（含数据源状态）
+cargo run --manifest-path src-tauri/Cargo.toml --bin trcli -- --csv export.csv
 ```
 
 ---
@@ -66,15 +64,15 @@ AI 编码工具的用量分散在各自本地会话里，难以横向比较。�
 | 七源采集 | Claude / Codex / Pi / Grok Build 本地 JSONL + TeleAgent 本地日志 + 千问办公 qwenwork.db + 商汤小浣熊会话轨迹 |
 | 分项计价 | 输入 / 输出 / 缓存写 / 缓存读；可覆盖单价 |
 | 今日 / 近 7 日 | 总览副行 + 7 日火花条；各工具卡右上角「今日」 |
-| 折叠迷你条 | 「▁」后只保留总 Tokens / 总花费两大数字 |
+| 折叠迷你条（HUD） | 「▁」或托盘「展开/折叠为 HUD」切换；无边框、全透明/深色半透明底，仅显示 `6.86M · $2.44` 两个大数字；悬停才出现拖拽手柄、关闭按钮与 tokens/cost 提示；默认不显示展开按钮，经托盘切回完整面板 |
 | 导出 CSV | `trcli --csv out.csv`（Rust CLI） |
 | 清空并从现在开始记录 | 标题栏「↺」两段确认，或 `trcli --reset`；只写入重置基线 `reset.json`，不删本地会话日志，旧历史备份为 `history.pre-reset-<时间>.json`，之后卡片只展示新增用量 |
-| 系统托盘 | 显示/隐藏、刷新、退出 |
+| 系统托盘 | 左键切换显示/隐藏，右键菜单：显示/隐藏、刷新、展开/折叠为 HUD、退出 |
 | 关窗进托盘 | ✕ = 隐藏；退出走托盘 |
 | 折叠偏好记忆 | 折叠/展开状态写入 `%APPDATA%/token-record/prefs.json`，重启后保持 |
 | 源状态提示 | 目录缺失 / 无会话时可见，不装傻显示全 0 |
-| 安装包 | NSIS 安装包，无需系统预装 Node / Rust |
-| 自动更新 | 启动约 10 秒后静默检查 GitHub Release；有新版本时版本号闪烁，点击下载并重启 |
+| 单文件绿色版 | 单个 `token-record.exe`，无需系统预装 Node / Rust / WebView2；界面为原生 egui/eframe（OpenGL），不依赖系统 WebView |
+| 更新提示 | 启动约 10 秒后静默读取仓库里的 `latest.json`；有新版本时版本号金色脉冲，点击打开下载页；点击版本号可手动检查 |
 
 ---
 
@@ -108,15 +106,16 @@ TeleAgent 仅 3.3.0+ 版本在日志中记录 token 数；同一条消息在重�
 |----|------|
 | 显示 / 隐藏 | 切换悬浮窗（左键单击托盘图标等效） |
 | 刷新 | 立刻重扫会话并刷新悬浮窗 |
+| 展开/折叠为 HUD | 在完整面板与迷你条之间切换（HUD 默认不常驻展开按钮，这是回到完整面板的入口） |
 | 退出 | 结束进程 |
 
-启动约 10 秒后会**静默**检查更新；有新版本时版本号变金色，点击后下载并由 updater 安装（passive 模式）、进程退出重启。
+启动约 10 秒后会**静默**检查更新；有新版本时版本号变金色并脉冲，点击打开下载页。点击状态栏版本号可手动检查（显示「检查中… / 已最新 / 检查失败」）。
 
 ---
 
 ## 定价
 
-内置表：`src/pricing/pricing.json`（美元 / 百万 token）。
+内置表：`src-tauri/pricing.json`（美元 / 百万 token）。
 
 推荐覆盖（不改仓库）：
 
@@ -132,7 +131,7 @@ TeleAgent 仅 3.3.0+ 版本在日志中记录 token 数；同一条消息在重�
 }
 ```
 
-`models` 同名键按字段合并（未给出的字段沿用内置值），新模型未给出的字段取默认费率；`default` 按字段合并。Rust 后端与 JS 计算器使用同一套合并语义。
+`models` 同名键按字段合并（未给出的字段沿用内置值），新模型未给出的字段取默认费率；`default` 按字段合并。
 
 环境变量：`TOKENREC_PRICING_OVERRIDE`。  
 无公开价的自定义模型会**估算**并在界面标注。
@@ -165,7 +164,7 @@ cargo run --bin trcli -- --csv export.csv
 
 ## 网络层采集代理（tr-proxy，实验性）
 
-独立 crate：[crates/tr-proxy](crates/tr-proxy/README.md)。用本地选择性 MITM 代理从模型 API 的响应里旁路读取 token 用量，不依赖主程序、不参与 Tauri 构建。
+独立 crate：[crates/tr-proxy](crates/tr-proxy/README.md)。用本地选择性 MITM 代理从模型 API 的响应里旁路读取 token 用量，不依赖主程序、不参与主程序构建。
 
 - 只解密白名单模型 API 域名；PAC 只把这些域名导向 `127.0.0.1:8787`，其余流量仍走原代理/直连，本代理不在时自动回退。
 - 上游优先走系统已有代理的 CONNECT 隧道，不可用/超时时自动改为直连。
@@ -198,29 +197,32 @@ cargo run --manifest-path crates/tr-proxy/Cargo.toml -- uninstall  # 显式卸�
 ## 验证
 
 ```bash
-npm test
-cd src-tauri && cargo test
-cd src-tauri && cargo run --bin trcli
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path crates/tr-proxy/Cargo.toml
+cargo run --manifest-path src-tauri/Cargo.toml --bin trcli
 ```
 
-测试覆盖：采集器、聚合去重、按日 period、价目覆盖（含用户覆盖文件合并）、偏好反序列化、数据源健康检查、历史持久化。
+测试覆盖：采集器、聚合去重、按日 period、价目覆盖（含用户覆盖文件和 `proxy_usage` 去重）、偏好反序列化、数据源健康检查、历史持久化。
 
 ---
 
 ## 架构
 
 ```
-src/renderer/         # 悬浮窗前端（原生 JS/CSS），tauri-bridge.js 暴露 window.api
-src/core/  src/pricing/  src/shared/  test/   # 保留的 JS 核心逻辑与单元测试
 src-tauri/
 ├── src/core/         # collectors / aggregator / pricing / history / sources
-├── src/main.rs       # Tauri 命令、托盘、自动更新
+├── src/gui/          # egui/eframe 界面：app（事件泵/主题/字体）、draw（HUD 与完整面板绘制）、
+│                     # view（视图数据）、tray（托盘）、platform（Win32 亚克力/圆角/置顶/拖拽）、
+│                     # worker（刷新线程）、update（更新检查）、format、icon
+├── src/main.rs       # 入口：mod gui; gui::run()
 ├── src/bin/cli.rs    # trcli
-├── capabilities/     # 窗口与 updater 权限
+├── pricing.json      # 内置价目表
+├── icons/ keys/      # 应用图标、更新公钥
 └── tests/            # Rust 测试
+crates/tr-proxy/      # 独立网络层采集代理（实验性）
 ```
 
-> **v1.6.0+** 后端已由 Rust 重写（Tauri v2），前端仍是 `src/renderer/`。
+> 界面层已由 Tauri/WebView2 重写为原生 **egui/eframe（glow/OpenGL）**，核心采集、聚合、历史合并、价目表与 `trcli` 保持 Rust 原实现不变。
 > CLI 二进制 `trcli` 与 GUI 共用同一条 `refresh()` 链路（采集 → 聚合 → 历史合并）。
 
 ---
