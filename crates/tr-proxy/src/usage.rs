@@ -3,6 +3,9 @@
 //! - OpenAI Chat Completions（JSON / SSE 末尾 usage 块）
 //! - OpenAI Responses（JSON / SSE：response.completed）
 //! - Gemini generateContent（JSON / SSE：usageMetadata 累计值）
+//! - Freecode 推理进度封装（application/vnd.freecode.inference-progress：
+//!   若干行 NDJSON 进度帧 {"queued":..} / {"fallback":..}，跟着一行
+//!   {"status":..,"headers":[[k,v],..]}，该行换行符之后是原始 SSE / JSON 响应体）
 //! 解析器只读字节，不修改、不缓存整段响应（SSE 只保留半行缓冲）。
 
 use crate::rules::Protocol;
@@ -36,9 +39,12 @@ enum Mode {
 pub struct ResponseParser {
     hint: Option<Protocol>,
     mode: Mode,
+    /// 外层是否为 Freecode 推理进度封装（剥开后交给 `inner` 解析真实响应体）。
+    progress: bool,
     line_buf: Vec<u8>,
     body_buf: Vec<u8>,
     truncated: bool,
+    inner: Option<Box<ResponseParser>>,
     anthropic: Option<Usage>,
     openai_chat: Option<Usage>,
     openai_responses: Option<Usage>,
@@ -47,16 +53,22 @@ pub struct ResponseParser {
 
 impl ResponseParser {
     pub fn new(hint: Option<Protocol>, content_type: Option<&str>) -> Self {
-        let mode = match content_type {
-            Some(ct) if ct.to_ascii_lowercase().contains("text/event-stream") => Mode::Sse,
+        let lower = content_type.map(str::to_ascii_lowercase);
+        let progress = lower
+            .as_deref()
+            .is_some_and(|ct| ct.contains("application/vnd.freecode.inference-progress"));
+        let mode = match lower.as_deref() {
+            Some(ct) if ct.contains("text/event-stream") => Mode::Sse,
             _ => Mode::Unknown,
         };
         Self {
             hint,
             mode,
+            progress,
             line_buf: Vec::new(),
             body_buf: Vec::new(),
             truncated: false,
+            inner: None,
             anthropic: None,
             openai_chat: None,
             openai_responses: None,
@@ -68,6 +80,18 @@ impl ResponseParser {
         if chunk.is_empty() {
             return;
         }
+        if let Some(inner) = self.inner.as_mut() {
+            inner.feed(chunk);
+            return;
+        }
+        if self.progress {
+            self.feed_progress(chunk);
+            return;
+        }
+        self.feed_body(chunk);
+    }
+
+    fn feed_body(&mut self, chunk: &[u8]) {
         if matches!(self.mode, Mode::Unknown) {
             if let Some(first) = chunk.iter().find(|b| !b.is_ascii_whitespace()) {
                 // 以 '{' 或 '[' 开头的是普通 JSON；其余（data:/event:/:）按 SSE 处理
@@ -85,6 +109,75 @@ impl ResponseParser {
             }
             Mode::Unknown => {}
         }
+    }
+
+    /// 剥开 Freecode 推理进度封装。封装一定以 JSON 行（`{`）开头；
+    /// 若内容不是预期的进度帧，则回退成普通响应体交给内层解析器（兼容未封装响应）。
+    fn feed_progress(&mut self, chunk: &[u8]) {
+        self.line_buf.extend_from_slice(chunk);
+        if let Some(first) = self.line_buf.iter().find(|b| !b.is_ascii_whitespace()) {
+            if *first != b'{' {
+                self.progress_fallback(None);
+                return;
+            }
+        }
+        loop {
+            let Some(pos) = self.line_buf.iter().position(|b| *b == b'\n') else {
+                if self.line_buf.len() > MAX_LINE {
+                    self.progress_fallback(None);
+                }
+                break;
+            };
+            let mut line: Vec<u8> = self.line_buf.drain(..=pos).collect();
+            line.pop();
+            if line.last() == Some(&b'\r') {
+                line.pop();
+            }
+            let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+                let mut raw = line;
+                raw.push(b'\n');
+                self.progress_fallback(Some(raw));
+                return;
+            };
+            if v.get("queued").is_some_and(Value::is_boolean)
+                || v.get("fallback").is_some_and(Value::is_string)
+            {
+                continue;
+            }
+            let status_ok = v
+                .get("status")
+                .and_then(Value::as_u64)
+                .is_some_and(|s| (200..=599).contains(&s));
+            let headers = v.get("headers").and_then(Value::as_array);
+            let (true, Some(headers)) = (status_ok, headers) else {
+                let mut raw = line;
+                raw.push(b'\n');
+                self.progress_fallback(Some(raw));
+                return;
+            };
+            let ct = header_content_type(headers);
+            let mut inner = ResponseParser::new(self.hint, ct.as_deref());
+            let rest: Vec<u8> = self.line_buf.drain(..).collect();
+            if !rest.is_empty() {
+                inner.feed(&rest);
+            }
+            self.inner = Some(Box::new(inner));
+            self.progress = false;
+            return;
+        }
+    }
+
+    fn progress_fallback(&mut self, prefix: Option<Vec<u8>>) {
+        let mut inner = ResponseParser::new(self.hint, None);
+        if let Some(prefix) = prefix {
+            inner.feed(&prefix);
+        }
+        let rest: Vec<u8> = self.line_buf.drain(..).collect();
+        if !rest.is_empty() {
+            inner.feed(&rest);
+        }
+        self.inner = Some(Box::new(inner));
+        self.progress = false;
     }
 
     fn feed_sse(&mut self, chunk: &[u8]) {
@@ -124,6 +217,12 @@ impl ResponseParser {
 
     /// 流结束（或响应中断）时调用，返回解析到的用量。
     pub fn finish(mut self) -> Option<Usage> {
+        if let Some(inner) = self.inner.take() {
+            return inner.finish();
+        }
+        if self.progress {
+            return None;
+        }
         if matches!(self.mode, Mode::Json) && !self.truncated {
             if let Ok(v) = serde_json::from_slice::<Value>(&self.body_buf) {
                 self.handle_json(&v);
@@ -289,6 +388,20 @@ impl ResponseParser {
 
 fn u64_of(v: &Value, key: &str) -> u64 {
     v.get(key).and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn header_content_type(headers: &[Value]) -> Option<String> {
+    for h in headers {
+        let Some(pair) = h.as_array() else { continue };
+        if pair.len() >= 2
+            && pair[0]
+                .as_str()
+                .is_some_and(|k| k.eq_ignore_ascii_case("content-type"))
+        {
+            return pair[1].as_str().map(str::to_string);
+        }
+    }
+    None
 }
 
 fn anthropic_cache_write(usage: &Value) -> u64 {
@@ -512,5 +625,57 @@ mod tests {
         assert!(parse(None, "text/event-stream", &["data: {\"type\":\"ping\"}\n\n"]).is_none());
         assert!(parse(None, "application/json", &["{not json"]).is_none());
         assert!(parse(None, "application/json", &[r#"{"usage":{"prompt_tokens":0,"completion_tokens":0}}"#]).is_none());
+    }
+
+    #[test]
+    fn freecode_progress_envelope_sse_across_chunks() {
+        let ct = "application/vnd.freecode.inference-progress";
+        let body = concat!(
+            "{\"queued\":true}\n",
+            "{\"queued\":false}\n",
+            "{\"fallback\":\"rate_limited\"}\n",
+            "{\"status\":200,\"headers\":[[\"cache-control\",\"no-store\"],[\"Content-Type\",\"text/event-stream; charset=utf-8\"],[\"x-freecode-model-tier\",\"free\"]]}\n",
+            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"model\":\"free\",\"usage\":{\"input_tokens\":1200,\"output_tokens\":1}}}\n\n",
+            "event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":345}}\n\n",
+        );
+        let u = parse(None, ct, &[body]).unwrap();
+        assert_eq!((u.input, u.output), (1200, 345));
+        assert_eq!(u.model.as_deref(), Some("free"));
+        assert_eq!(u.response_id.as_deref(), Some("msg_1"));
+        // 逐字节喂入：跨帧、跨换行、跨头部/正文边界都应能正确还原
+        let mut p = ResponseParser::new(None, Some(ct));
+        for b in body.as_bytes() {
+            p.feed(&[*b]);
+        }
+        let u = p.finish().unwrap();
+        assert_eq!((u.input, u.output), (1200, 345));
+    }
+
+    #[test]
+    fn freecode_progress_envelope_json_body() {
+        let ct = "application/vnd.freecode.inference-progress";
+        let body = concat!(
+            "{\"queued\":false}\n",
+            "{\"status\":200,\"headers\":[[\"content-type\",\"application/json\"]]}\n",
+            "{\"type\":\"message\",\"id\":\"msg_2\",\"model\":\"free\",\"usage\":{\"input_tokens\":10,\"output_tokens\":4,\"cache_read_input_tokens\":3}}",
+        );
+        let u = parse(Some(Protocol::Anthropic), ct, &[body]).unwrap();
+        assert_eq!((u.input, u.output, u.cache_read), (10, 4, 3));
+        assert_eq!(u.response_id.as_deref(), Some("msg_2"));
+    }
+
+    #[test]
+    fn freecode_progress_falls_back_to_raw_body() {
+        let ct = "application/vnd.freecode.inference-progress";
+        // 未封装、直接是 SSE 的响应
+        let raw_sse = "data: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"usage\":{\"input_tokens\":7,\"output_tokens\":1}}}\n\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":9}}\n\n";
+        let u = parse(None, ct, &[raw_sse]).unwrap();
+        assert_eq!((u.input, u.output), (7, 9));
+        // 未封装、直接是 JSON 的响应（首行 JSON 没有 status/headers）
+        let raw_json = "{\"type\":\"message\",\"usage\":{\"input_tokens\":5,\"output_tokens\":2}}\n";
+        let u = parse(Some(Protocol::Anthropic), ct, &[raw_json]).unwrap();
+        assert_eq!((u.input, u.output), (5, 2));
+        // 只有排队帧、没有状态帧：不应产生用量
+        assert!(parse(None, ct, &["{\"queued\":true}\n"]).is_none());
     }
 }

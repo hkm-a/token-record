@@ -152,7 +152,18 @@ impl Handler {
             }
         }
 
-        if let Some((rule, protocol)) = self.current_rules().match_request(&host, &path) {
+        let rules = self.current_rules();
+        let matched = rules.match_request(&host, &path);
+        if debug_logging() && rules.intercepts_host(&host) {
+            eprintln!(
+                "[trproxy][debug] {} {}{} -> {}",
+                req.method(),
+                host,
+                path,
+                matched.as_ref().map(|(r, _)| r.name.as_str()).unwrap_or("pass-through")
+            );
+        }
+        if let Some((rule, protocol)) = matched {
             let request_id = header_str(req.headers(), &["x-request-id", "request-id", "x-ds-trace-id"])
                 .map(str::to_string);
             self.pending = Some(Pending {
@@ -176,6 +187,16 @@ impl Handler {
             return res;
         };
         let status = res.status();
+        if debug_logging() {
+            eprintln!(
+                "[trproxy][debug] response {} {}{} status={} content-type={:?}",
+                pending.provider,
+                pending.host,
+                pending.path,
+                status,
+                header_str(res.headers(), &["content-type"])
+            );
+        }
         if !status.is_success() || status == StatusCode::NO_CONTENT || status == StatusCode::NOT_MODIFIED {
             return res;
         }
@@ -195,12 +216,19 @@ impl Handler {
             pending,
             recorder: Arc::clone(&self.recorder),
             response_request_id,
+            preview: Vec::new(),
+            seen_bytes: 0,
         };
         let stream = futures_util::stream::unfold(state, |mut st| async move {
             match st.inner.next().await {
                 Some(Ok(chunk)) => {
                     if let Some(parser) = st.parser.as_mut() {
                         parser.feed(&chunk);
+                    }
+                    st.seen_bytes += chunk.len();
+                    if debug_logging() && st.preview.len() < 600 {
+                        let take = (600 - st.preview.len()).min(chunk.len());
+                        st.preview.extend_from_slice(&chunk[..take]);
                     }
                     Some((Ok(Frame::data(chunk)), st))
                 }
@@ -234,12 +262,26 @@ impl Handler {
     }
 }
 
+/// TRPROXY_DEBUG=1/true/yes 时向 stderr 输出拦截/解析诊断日志。
+fn debug_logging() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        matches!(
+            std::env::var("TRPROXY_DEBUG").ok().as_deref().map(str::trim),
+            Some("1") | Some("true") | Some("yes")
+        )
+    })
+}
+
 struct TeeState {
     inner: Pin<Box<dyn Stream<Item = Result<Bytes, hudsucker::Error>> + Send>>,
     parser: Option<ResponseParser>,
     pending: Pending,
     recorder: Arc<Recorder>,
     response_request_id: Option<String>,
+    /// 仅调试模式（TRPROXY_DEBUG=1）下保留响应开头，用于排查“有响应但解析不到 usage”。
+    preview: Vec<u8>,
+    seen_bytes: usize,
 }
 
 impl TeeState {
@@ -247,7 +289,19 @@ impl TeeState {
         let Some(parser) = self.parser.take() else {
             return;
         };
-        let Some(usage) = parser.finish() else {
+        let usage = parser.finish();
+        if usage.is_none() && debug_logging() {
+            let preview: String = String::from_utf8_lossy(&self.preview).chars().take(400).collect();
+            eprintln!(
+                "[trproxy][debug] 未解析到 usage：{} {}{}（响应 {} 字节）；开头：{}",
+                self.pending.provider,
+                self.pending.host,
+                self.pending.path,
+                self.seen_bytes,
+                preview.replace('\n', "\\n")
+            );
+        }
+        let Some(usage) = usage else {
             return;
         };
         let request_id = self

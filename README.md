@@ -166,7 +166,7 @@ cargo run --bin trcli -- --csv export.csv
 
 独立 crate：[crates/tr-proxy](crates/tr-proxy/README.md)。用本地选择性 MITM 代理从模型 API 的响应里旁路读取 token 用量，不依赖主程序、不参与主程序构建。
 
-- 只解密白名单模型 API 域名（内置 18 个 provider，含 Freecode：`api.freecode.sh` 的 `/api/workspace/inference/` 推理路径）；PAC 只把这些域名导向 `127.0.0.1:8787`，其余流量仍走原代理/直连，本代理不在时自动回退。新增 provider 无需重编译：在 `%APPDATA%\token-record\proxy-rules.json` 写一条 `{ name, hosts, paths, protocol? }` 即可，trproxy 会自动热加载并同步 PAC（约 2 秒；客户端若缓存 PAC 需重启或等其重新拉取），`trproxy print-rules` 可导出合并后的规则作模板；GUI 与 `trcli` 对未知 provider 自动生成可读名称。
+- 只解密白名单模型 API 域名（内置 18 个 provider，含 Freecode：`api.freecode.sh` 的 `/api/workspace/inference/` 推理路径，并会剥开 Freecode 的 `application/vnd.freecode.inference-progress` 进度封装再提取 usage）；PAC 只把这些域名导向 `127.0.0.1:8787`，其余流量仍走原代理/直连，本代理不在时自动回退。新增 provider 无需重编译：在 `%APPDATA%\token-record\proxy-rules.json` 写一条 `{ name, hosts, paths, protocol? }` 即可，trproxy 会自动热加载并同步 PAC（约 2 秒；客户端若缓存 PAC 需重启或等其重新拉取），`trproxy print-rules` 可导出合并后的规则作模板；GUI 与 `trcli` 对未知 provider 自动生成可读名称。排查新接入时可用环境变量 `TRPROXY_DEBUG=1` 打开 trproxy 诊断日志（请求命中、响应状态/content-type、解析失败时的响应开头）。
 - 上游优先走系统已有代理的 CONNECT 隧道，不可用/超时时自动改为直连。
 - 用量按旧 `proxy_usage.jsonl` 行格式追加到 `%APPDATA%\token-record\proxy_usage.jsonl`；主程序刷新时读取该文件，把 `provider:<name>` 映射为独立网络卡片（有数据才显示），并与本地日志采集器按响应/请求 ID 去重（Codex 同日以本地日志优先）。
 - 已被本地日志覆盖的网络记录写入 `proxy-dedupe.txt` 台账，之后即使本地旧日志被清理也不会重新计入；网络卡片历史以 `proxy_usage.jsonl` 的实时扫描为准，避免与本地卡片双计。

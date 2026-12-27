@@ -69,6 +69,8 @@ trproxy [选项] [run|install|uninstall|status|print-ca|print-pac|print-rules]
 | `--config-dir <目录>` | 配置目录，默认 `%APPDATA%\token-record`（等价环境变量 `TOKENREC_CONFIG_DIR`） |
 | `--usage-file <文件>` | 用量输出，默认 `<配置目录>/proxy_usage.jsonl` |
 
+环境变量 `TRPROXY_DEBUG=1`（或 `true`/`yes`）可在 stderr 输出诊断日志：白名单 host 的请求方法/路径/命中规则、响应状态与 content-type，以及「有响应但没解析到 usage」时响应开头的片段。默认关闭，排查接入新 provider 时临时打开即可。
+
 | 子命令 | 说明 |
 | --- | --- |
 | `run`（默认） | 前台启动代理；Ctrl+C 优雅退出 |
@@ -223,10 +225,10 @@ cargo test --manifest-path crates/tr-proxy/Cargo.toml   # 25 项单元测试，�
 - 只支持 HTTP/1.1 上游（ALPN 仅 `http/1.1`，未启用 hudsucker `http2`）。不解析 gzip/br 响应（命中请求已把 `Accept-Encoding` 设为 `identity`）。
 - 仅 Windows 的 `install` / `uninstall` / `status` 注册表与 `certutil` 逻辑经过编写与单测；代理本体未在 macOS/Linux 验证。
 - 上游代理不支持用户名密码认证；SOCKS 上游不支持。
-- 规则修改后需重启 trproxy；未实现规则热加载。
+- 规则文件（默认 `proxy-rules.json` 或 `--rules`）改动后约 2 秒自动热加载并同步 PAC，无需重启；若文件被删除，默认规则文件回退内置规则，`--rules` 显式指定的文件删除后保留当前规则。客户端可能缓存 PAC，新增 host 后需等它重新拉取或重启客户端。
 - 仅当响应包含用量字段且为 2xx 时记账；部分第三方网关会删改 usage 字段，此时不会记录。
 - 去重边界：通用 API 网络记录（`provider:openai` 等）与 API key 模式下的本地 Codex 可能仍双计（仅精确 ID 与 `provider:codex` 同日仲裁）；手动删除 `proxy-dedupe.txt` 且本地历史也已清空时，对应网络旧记录可能重新计入。
-- Freecode 桌面端的模型请求由本地 runtime 转发到 `api.freecode.sh` 的 `/api/workspace/inference/v1/messages`（Anthropic Messages 形态）；仅该路径前缀被解析记账，账号/遥测等同 host 路径透传。若其响应未带 usage 字段则不会记录。
+- Freecode 桌面端的模型请求由本地 runtime 转发到 `api.freecode.sh` 的 `/api/workspace/inference/v1/messages`（Anthropic Messages 形态）；仅该路径前缀被解析记账，账号/遥测等同 host 路径透传。其响应外层通常是 `application/vnd.freecode.inference-progress` 进度封装（若干行 NDJSON：`{"queued":..}` 排队帧、`{"fallback":..}` 回退帧，最后一行 `{"status":..,"headers":[[k,v],..]}` 的换行符之后才是真正的 SSE/JSON 响应体）；解析器会剥开该封装，再按内层 content-type 识别协议提取 usage，未封装的响应则自动回退为普通响应体解析。若内层响应仍不带 usage 字段则不会记录。
 - 当前内置规则只覆盖 18 个常见 provider；旧记录中的自定义 provider（如 `workbuddy`、`xingchiapi`）可正常展示，但若新规则文件未再配置对应 host，则不会继续捕获。
 
 **交接待办（按优先级）**
