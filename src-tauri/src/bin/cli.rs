@@ -51,6 +51,7 @@ const TOOL_LABEL: &[(&str, &str)] = &[
     ("provider:volcengine-ark", "火山方舟（网络）"),
     ("provider:baidu-qianfan", "百度千帆（网络）"),
     ("provider:minimax", "MiniMax（网络）"),
+    ("provider:freecode", "Freecode（网络）"),
     ("provider:workbuddy", "WorkBuddy（网络）"),
     ("provider:wb", "WB（网络）"),
     ("provider:xingchiapi", "Xingchi API（网络）"),

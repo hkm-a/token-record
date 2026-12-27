@@ -364,6 +364,7 @@ mod tests {
         };
         assert!(h.intercept_connect(&req("api.anthropic.com:443")));
         assert!(h.intercept_connect(&req("api.openai.com:443")));
+        assert!(h.intercept_connect(&req("api.freecode.sh:443")));
         assert!(!h.intercept_connect(&req("example.com:443")));
         assert!(!h.intercept_connect(&req("api.anthropic.com.evil.com:443")));
     }

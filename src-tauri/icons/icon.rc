@@ -1,0 +1,2 @@
+// 应用图标资源：供 build.rs 用 rc.exe 编译进 token-record.exe
+1 ICON "icon.ico"

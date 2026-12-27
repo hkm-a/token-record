@@ -17,7 +17,7 @@ pub const TOOLS: [ToolMeta; 7] = [
     ToolMeta { key: "raccoon", name: "商汤小浣熊", accent: 0xFF7A45 },
 ];
 
-pub const NETWORK_PROVIDERS: [ToolMeta; 20] = [
+pub const NETWORK_PROVIDERS: [ToolMeta; 21] = [
     ToolMeta { key: "anthropic", name: "Anthropic", accent: 0xD97757 },
     ToolMeta { key: "openai", name: "OpenAI", accent: 0x10A37F },
     ToolMeta { key: "codex", name: "Codex", accent: 0x10A37F },
@@ -35,6 +35,7 @@ pub const NETWORK_PROVIDERS: [ToolMeta; 20] = [
     ToolMeta { key: "volcengine-ark", name: "火山方舟", accent: 0x2F7CF6 },
     ToolMeta { key: "baidu-qianfan", name: "百度千帆", accent: 0x3B82F6 },
     ToolMeta { key: "minimax", name: "MiniMax", accent: 0xE85D75 },
+    ToolMeta { key: "freecode", name: "Freecode", accent: 0x22C55E },
     ToolMeta { key: "workbuddy", name: "WorkBuddy", accent: 0xF59E0B },
     ToolMeta { key: "wb", name: "WB", accent: 0xF59E0B },
     ToolMeta { key: "xingchiapi", name: "Xingchi API", accent: 0x06B6D4 },

@@ -64,6 +64,9 @@ pub fn default_rules() -> Rules {
             p("volcengine-ark", &["ark.cn-beijing.volces.com", "ark.cn-shanghai.volces.com"], &["/api/v3/chat/completions", "/api/v3/responses"], None),
             p("baidu-qianfan", &["qianfan.baidubce.com"], &["/v2/chat/completions"], None),
             p("minimax", &["api.minimaxi.com", "api.minimax.chat"], &["/v1/text/chatcompletion_v2", "/v1/chat/completions"], None),
+            // Freecode 桌面端：本地 runtime 把模型请求转发到 api.freecode.sh 的
+            // /api/workspace/inference/v1/messages（Anthropic Messages 形态，SSE）。
+            p("freecode", &["api.freecode.sh"], &["/api/workspace/inference/"], None),
         ],
     }
 }
@@ -298,6 +301,19 @@ mod tests {
         assert!(rules.match_request("chatgpt.com", "/").is_none());
         let (rule, _) = rules.match_request("generativelanguage.googleapis.com", "/v1beta/models/gemini-2.5-pro:streamGenerateContent").unwrap();
         assert_eq!(rule.name, "gemini");
+
+        // Freecode：只解析推理路径，账号/遥测等同 host 路径保持透传
+        assert!(rules.intercepts_host("api.freecode.sh"));
+        let (rule, proto) = rules
+            .match_request("api.freecode.sh", "/api/workspace/inference/v1/messages")
+            .unwrap();
+        assert_eq!(rule.name, "freecode");
+        assert_eq!(proto, None);
+        assert!(rules
+            .match_request("api.freecode.sh", "/api/workspace/inference/v1/resume")
+            .is_some());
+        assert!(rules.match_request("api.freecode.sh", "/v1/alpha/telemetry").is_none());
+        assert!(rules.match_request("api.freecode.sh", "/").is_none());
     }
 
     #[test]
@@ -306,6 +322,7 @@ mod tests {
         let pac = rules.pac_script(8787, Some("127.0.0.1:7890"), &["*zhihu.com".to_string(), "localhost".to_string()]);
         assert!(pac.contains("PROXY 127.0.0.1:8787; PROXY 127.0.0.1:7890"));
         assert!(pac.contains("host === \"api.anthropic.com\""));
+        assert!(pac.contains("host === \"api.freecode.sh\""));
         assert!(pac.contains("shExpMatch(host, \"*zhihu.com\")"));
         assert!(pac.contains("return \"PROXY 127.0.0.1:7890\";"));
         assert!(!pac.contains("DIRECT\";\n}"));

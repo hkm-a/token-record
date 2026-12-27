@@ -86,7 +86,7 @@ trproxy [选项] [run|install|uninstall|status|print-ca|print-pac]
 - `paths`：路径前缀（不含查询串）；为空表示该 host 所有路径都解析。
 - `protocol`：可选提示，取 `anthropic` / `openai_chat` / `openai_responses` / `gemini`；省略时由响应形状自动识别。
 
-**host 命中**即解密 TLS；**host + path 同时命中**才解析记账。内置规则（17 个 provider）：
+**host 命中**即解密 TLS；**host + path 同时命中**才解析记账。内置规则（18 个 provider）：
 
 | provider | hosts | paths（前缀） | protocol 提示 |
 | --- | --- | --- | --- |
@@ -107,6 +107,7 @@ trproxy [选项] [run|install|uninstall|status|print-ca|print-pac]
 | volcengine-ark | ark.cn-beijing.volces.com, ark.cn-shanghai.volces.com | /api/v3/chat/completions, /api/v3/responses | 自动 |
 | baidu-qianfan | qianfan.baidubce.com | /v2/chat/completions | 自动 |
 | minimax | api.minimaxi.com, api.minimax.chat | /v1/text/chatcompletion_v2, /v1/chat/completions | 自动 |
+| freecode | api.freecode.sh | /api/workspace/inference/ | 自动 |
 
 用户规则文件（`<配置目录>/proxy-rules.json` 或 `--rules`）与内置规则合并：**同名 provider 整条替换，新名字追加**。修改后需重启 trproxy。
 
@@ -219,7 +220,8 @@ cargo test --manifest-path crates/tr-proxy/Cargo.toml   # 25 项单元测试，�
 - 规则修改后需重启 trproxy；未实现规则热加载。
 - 仅当响应包含用量字段且为 2xx 时记账；部分第三方网关会删改 usage 字段，此时不会记录。
 - 去重边界：通用 API 网络记录（`provider:openai` 等）与 API key 模式下的本地 Codex 可能仍双计（仅精确 ID 与 `provider:codex` 同日仲裁）；手动删除 `proxy-dedupe.txt` 且本地历史也已清空时，对应网络旧记录可能重新计入。
-- 当前内置规则只覆盖 17 个常见 provider；旧记录中的自定义 provider（如 `workbuddy`、`xingchiapi`）可正常展示，但若新规则文件未再配置对应 host，则不会继续捕获。
+- Freecode 桌面端的模型请求由本地 runtime 转发到 `api.freecode.sh` 的 `/api/workspace/inference/v1/messages`（Anthropic Messages 形态）；仅该路径前缀被解析记账，账号/遥测等同 host 路径透传。若其响应未带 usage 字段则不会记录。
+- 当前内置规则只覆盖 18 个常见 provider；旧记录中的自定义 provider（如 `workbuddy`、`xingchiapi`）可正常展示，但若新规则文件未再配置对应 host，则不会继续捕获。
 
 **交接待办（按优先级）**
 

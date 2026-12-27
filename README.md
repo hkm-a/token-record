@@ -166,7 +166,7 @@ cargo run --bin trcli -- --csv export.csv
 
 独立 crate：[crates/tr-proxy](crates/tr-proxy/README.md)。用本地选择性 MITM 代理从模型 API 的响应里旁路读取 token 用量，不依赖主程序、不参与主程序构建。
 
-- 只解密白名单模型 API 域名；PAC 只把这些域名导向 `127.0.0.1:8787`，其余流量仍走原代理/直连，本代理不在时自动回退。
+- 只解密白名单模型 API 域名（内置 18 个 provider，含 Freecode：`api.freecode.sh` 的 `/api/workspace/inference/` 推理路径）；PAC 只把这些域名导向 `127.0.0.1:8787`，其余流量仍走原代理/直连，本代理不在时自动回退。规则变更后需重启 trproxy（并重启 Freecode 让它重新加载 PAC）。
 - 上游优先走系统已有代理的 CONNECT 隧道，不可用/超时时自动改为直连。
 - 用量按旧 `proxy_usage.jsonl` 行格式追加到 `%APPDATA%\token-record\proxy_usage.jsonl`；主程序刷新时读取该文件，把 `provider:<name>` 映射为独立网络卡片（有数据才显示），并与本地日志采集器按响应/请求 ID 去重（Codex 同日以本地日志优先）。
 - 已被本地日志覆盖的网络记录写入 `proxy-dedupe.txt` 台账，之后即使本地旧日志被清理也不会重新计入；网络卡片历史以 `proxy_usage.jsonl` 的实时扫描为准，避免与本地卡片双计。
@@ -216,8 +216,9 @@ src-tauri/
 │                     # worker（刷新线程）、update（更新检查）、format、icon
 ├── src/main.rs       # 入口：mod gui; gui::run()
 ├── src/bin/cli.rs    # trcli
+├── build.rs          # Windows 构建脚本：用 embed-resource 把 icons/icon.rc 嵌入 exe
 ├── pricing.json      # 内置价目表
-├── icons/ keys/      # 应用图标、更新公钥
+├── icons/ keys/      # 应用图标（icon.png / 多尺寸 icon.ico / icon.rc）、更新公钥
 └── tests/            # Rust 测试
 crates/tr-proxy/      # 独立网络层采集代理（实验性）
 ```
